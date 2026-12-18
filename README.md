@@ -1,6 +1,6 @@
 # Your Life Turner
 
-A Hono Worker renders the public pages from D1. Workers Assets serves the bundled browser scripts, local fonts, illustrations and styles. R2 holds owner uploads. The landing page, Journal and dashboard have separate browser entry points.
+A Hono Worker renders the public pages from D1. Workers Assets serves the bundled browser scripts, local fonts, illustrations and styles. Vercel Blob holds owner uploads (WebP under 250 KB). The landing page, Journal and dashboard have separate browser entry points.
 
 ## Local setup
 
@@ -26,6 +26,7 @@ For local testing only put these keys into an untracked `.dev.vars` file. Use se
 
 | Name | Purpose |
 | --- | --- |
+| BLOB_READ_WRITE_TOKEN | Vercel Blob read-write token (`vercel_blob_rw_...`) for owner image uploads and deletions. |
 | SESSION_SECRET | A random secret of at least 32 characters for session token digests. Generate with `openssl rand -hex 32`. |
 | TURNSTILE_SITE_KEY | Public widget key. Set in Wrangler vars for production. |
 | TURNSTILE_SECRET | Server verification secret for the same widget. |
@@ -49,13 +50,14 @@ The password must have at least 14 characters. Scan the terminal QR code with an
 
 ## Deploy to Cloudflare
 
-1. Sign in with `pnpm exec wrangler login`. Confirm the correct account with `pnpm exec wrangler whoami`. Enable R2 on this account.
+1. Sign in with `pnpm exec wrangler login`. Confirm the correct account with `pnpm exec wrangler whoami`.
 2. Run `pnpm exec wrangler d1 create ylt`. Copy the returned database ID into the existing DB binding in wrangler.jsonc.
-3. Run `pnpm exec wrangler r2 bucket create your-life-turner-media`. If the bucket name changes, update the MEDIA binding.
+3. Create a public Vercel Blob store in Vercel (Storage → Blob) and copy its `BLOB_READ_WRITE_TOKEN`.
 4. Fill in the site settings and Turnstile site key. Run `pnpm exec wrangler d1 migrations apply ylt --remote`, then seed the remote owner as described above.
 5. Set each secret interactively and deploy.
 
 ```sh
+pnpm exec wrangler secret put BLOB_READ_WRITE_TOKEN
 pnpm exec wrangler secret put SESSION_SECRET
 pnpm exec wrangler secret put TURNSTILE_SECRET
 pnpm exec wrangler secret put RESEND_API_KEY

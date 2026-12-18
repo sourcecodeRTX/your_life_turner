@@ -1,8 +1,14 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
-import { config, posts, safe, type App } from "./db";
-import { needs, types, languages, type Post } from "./data";
+import { config, posts, safe, blobBase, type App } from "./db";
+import {
+  needs,
+  types,
+  languages,
+  MAX_MEDIA_BYTES,
+  type Post,
+} from "./data";
 import { article } from "./reading";
 const enc = new TextEncoder();
 const hex = (v: ArrayBuffer) =>
@@ -267,9 +273,16 @@ api.use("/admin/*", async (c, next) => {
   await next();
 });
 api.get("/admin/state", async (c) => {
-  const { DB, RESEND_API_KEY, TURNSTILE_SECRET, TURNSTILE_SITE_KEY } = c.env;
+  const {
+    DB,
+    BLOB_READ_WRITE_TOKEN,
+    RESEND_API_KEY,
+    TURNSTILE_SECRET,
+    TURNSTILE_SITE_KEY,
+  } = c.env;
   const s = await config(DB);
   const missing = Object.entries({
+    BLOB_READ_WRITE_TOKEN,
     RESEND_API_KEY,
     TURNSTILE_SECRET,
     TURNSTILE_SITE_KEY,
@@ -470,22 +483,61 @@ api.post("/admin/settings", async (c) => {
     .run();
   return c.json({ ok: true });
 });
+const BLOB_API = "https://blob.vercel-storage.com";
+const MEDIA_VARIANTS = ["-480.webp", "-1200.webp"] as const;
+async function blobDelete(token: string, urls: string[]) {
+  const res = await fetch(`${BLOB_API}/delete`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "x-api-version": "7",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ urls }),
+  });
+  return res.ok;
+}
 api.post("/admin/media", async (c) => {
-  const { DB, MEDIA } = c.env,
-    form = await c.req.formData(),
+  const { DB, BLOB_READ_WRITE_TOKEN: token } = c.env,
+    base = blobBase(token);
+  if (!token || !base)
+    return c.json(
+      { error: "Configure BLOB_READ_WRITE_TOKEN before uploading media." },
+      503,
+    );
+  const form = await c.req.formData(),
     id = crypto.randomUUID(),
     alt = String(form.get("alt") || "").trim();
   if (!alt) return c.json({ error: "Alternative text required" }, 400);
-  for (const suffix of ["-480.webp", "-1200.webp", ".jpg"]) {
+  const files: Array<readonly [string, File]> = [];
+  for (const suffix of MEDIA_VARIANTS) {
     const f = form.get(suffix);
-    if (
-      !(f instanceof File) ||
-      f.type !== (suffix === ".jpg" ? "image/jpeg" : "image/webp")
-    )
-      return c.json({ error: "Invalid image type" }, 400);
-    await MEDIA.put(id + suffix, await f.arrayBuffer(), {
-      httpMetadata: { contentType: f.type },
+    if (!(f instanceof File) || f.type !== "image/webp")
+      return c.json({ error: "Images must be WebP." }, 400);
+    if (!f.size || f.size > MAX_MEDIA_BYTES)
+      return c.json({ error: "Each WebP image must be under 250 KB." }, 400);
+    files.push([suffix, f]);
+  }
+  const uploaded: string[] = [];
+  for (const [suffix, f] of files) {
+    const res = await fetch(`${BLOB_API}/media/${id}${suffix}`, {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "x-api-version": "7",
+        "x-content-type": "image/webp",
+        "x-add-random-suffix": "0",
+        "Content-Type": "image/webp",
+      },
+      body: await f.arrayBuffer(),
     });
+    if (!res.ok) {
+      // Remove any already-uploaded variant so failed uploads leave no orphans in Vercel Blob.
+      if (uploaded.length) await blobDelete(token, uploaded);
+      return c.json({ error: "Media upload failed." }, 502);
+    }
+    const data = (await res.json()) as { url?: string };
+    uploaded.push(data.url || `${base}/media/${id}${suffix}`);
   }
   await DB.prepare("INSERT INTO media VALUES(?,?,?,?)")
     .bind(id, alt, String(form.get("name")), Date.now())
@@ -494,7 +546,13 @@ api.post("/admin/media", async (c) => {
 });
 api.post("/admin/remove", async (c) => {
   const { id, force } = await c.req.json<any>();
-  const { DB, MEDIA } = c.env;
+  const { DB, BLOB_READ_WRITE_TOKEN: token } = c.env,
+    base = blobBase(token);
+  if (!token || !base)
+    return c.json(
+      { error: "Configure BLOB_READ_WRITE_TOKEN before removing media." },
+      503,
+    );
   if (
     !force &&
     (await DB.prepare("SELECT post FROM translations WHERE instr(blocks,?)>0")
@@ -502,7 +560,13 @@ api.post("/admin/remove", async (c) => {
       .first())
   )
     return c.json({ error: "This image is in use." }, 409);
-  await MEDIA.delete(["-480.webp", "-1200.webp", ".jpg"].map((v) => id + v));
+  if (
+    !(await blobDelete(
+      token,
+      MEDIA_VARIANTS.map((v) => `${base}/media/${id}${v}`),
+    ))
+  )
+    return c.json({ error: "Failed to remove image from storage." }, 502);
   await DB.prepare("DELETE FROM media WHERE id=?").bind(id).run();
   return c.json({ ok: true });
 });

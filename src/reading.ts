@@ -121,7 +121,7 @@ const image = (src: string, alt: string, caption: string) =>
         sizes="(max-width:760px) 90vw, 680px" />
       <img
         loading="lazy"
-        src="${src}.jpg"
+        src="${src.startsWith("/media/") ? src + "-1200.webp" : src + ".jpg"}"
         alt="${alt || caption}"
         width="1200"
         height="630"

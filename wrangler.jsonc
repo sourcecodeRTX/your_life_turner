@@ -8,11 +8,8 @@
     {
       "binding": "DB",
       "database_name": "ylt",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "b2737d52-dcf3-42f2-84d7-95e5a87c7421",
     },
-  ],
-  "r2_buckets": [
-    { "binding": "MEDIA", "bucket_name": "your-life-turner-media" },
   ],
   "rules": [{ "type": "Data", "globs": ["**/*.bin"], "fallthrough": true }],
   "triggers": { "crons": ["15 0 * * *"] },

@@ -1,5 +1,11 @@
 import { $, all } from "./base";
-import { languages, categories, type Post, type Block } from "./data";
+import {
+  languages,
+  categories,
+  MAX_MEDIA_BYTES,
+  type Post,
+  type Block,
+} from "./data";
 import type { Site } from "../site.config";
 const root = $("#adminApp"),
   notice = $("#notice"),
@@ -525,13 +531,40 @@ function inbox() {
       }),
   );
 }
+async function toWebp(bitmap: ImageBitmap, maxWidth: number) {
+  const width = Math.min(maxWidth, bitmap.width),
+    height = Math.max(1, Math.round((width * bitmap.height) / bitmap.width));
+  if (height > 6000) throw Error("Please crop the image to a shorter height.");
+  const canvas = document.createElement("canvas");
+  for (const scale of [1, 0.8, 0.64, 0.5]) {
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    for (const quality of [0.84, 0.72, 0.6, 0.48, 0.36]) {
+      const blob = await new Promise<Blob>((resolve, reject) =>
+        canvas.toBlob(
+          (b) => (b ? resolve(b) : reject(Error("Image conversion failed."))),
+          "image/webp",
+          quality,
+        ),
+      );
+      if (blob.type !== "image/webp")
+        throw Error("This browser cannot encode WebP images.");
+      if (blob.size <= MAX_MEDIA_BYTES) return blob;
+    }
+  }
+  throw Error("Image exceeds 250 KB after WebP compression. Choose a smaller image.");
+}
 function media() {
   const used = (id: string) =>
     db.posts
       .filter((p) => JSON.stringify(p.translations).includes(id))
       .map((p) => p.translations.en.title);
   $("#view").innerHTML =
-    `<form class="controls"><label>Image<input type="file" accept="image/png,image/jpeg,image/webp" required></label><label>Alternative text<input name="alt" required></label><button class="btn">Upload image</button></form><div class="grid">${db.media.map((m) => `<article class="card pad"><img width="100%" src="/media/${m.id}-480.webp" alt="${esc(m.alt)}"><b>${esc(m.name)}</b><p>${esc(m.alt)}</p><p>Used in ${esc(used(m.id).join(", ") || "no posts")}</p>${btn("delete" + m.id, "Delete")}</article>`).join("")}</div>`;
+    `<form class="controls"><label>Image (saved as WebP &lt; 250 KB)<input type="file" accept="image/png,image/jpeg,image/webp" required></label><label>Alternative text<input name="alt" required></label><button class="btn">Upload image</button></form><div class="grid">${db.media.map((m) => `<article class="card pad"><img width="100%" src="/media/${m.id}-480.webp" alt="${esc(m.alt)}"><b>${esc(m.name)}</b><p>${esc(m.alt)}</p><p>Used in ${esc(used(m.id).join(", ") || "no posts")}</p>${btn("delete" + m.id, "Delete")}</article>`).join("")}</div>`;
   const f = $<HTMLFormElement>("form");
   f.onsubmit = async (e) => {
     e.preventDefault();
@@ -539,26 +572,12 @@ function media() {
       form = new FormData(f);
     form.set("name", file.name);
     const bitmap = await createImageBitmap(file);
-    for (const w of [480, 1200, 0]) {
-      const canvas = document.createElement("canvas");
-      canvas.width = w || 1200;
-      canvas.height = Math.round((canvas.width * bitmap.height) / bitmap.width);
-      if (canvas.height > 6000)
-        throw Error("Please crop the image to a shorter height.");
-      const ctx = canvas.getContext("2d")!;
-      ctx.fillStyle = "#fff";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-      const blob = await new Promise<Blob>((resolve, reject) =>
-        canvas.toBlob(
-          (b) => (b ? resolve(b) : reject(Error("Image conversion failed."))),
-          w ? "image/webp" : "image/jpeg",
-          0.86,
-        ),
-      );
-      form.set(w ? "-" + w + ".webp" : ".jpg", blob);
+    try {
+      for (const w of [480, 1200])
+        form.set("-" + w + ".webp", await toWebp(bitmap, w));
+    } finally {
+      bitmap.close();
     }
-    bitmap.close();
     await api("media", form);
     if (active === "Media") await show(active);
   };

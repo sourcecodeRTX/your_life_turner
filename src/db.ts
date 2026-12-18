@@ -1,15 +1,19 @@
-import type { D1Database, R2Bucket, Fetcher } from "@cloudflare/workers-types";
+import type { D1Database, Fetcher } from "@cloudflare/workers-types";
 import type { Post } from "./data";
 import { site } from "../site.config";
 export type Env = {
   DB: D1Database;
-  MEDIA: R2Bucket;
   ASSETS: Fetcher;
+  BLOB_READ_WRITE_TOKEN?: string;
   SESSION_SECRET?: string;
   TURNSTILE_SECRET?: string;
   TURNSTILE_SITE_KEY?: string;
   RESEND_API_KEY?: string;
 };
+export function blobBase(token = "") {
+  const id = token.match(/^vercel_blob_rw_([^_]+)_/)?.[1]?.toLowerCase();
+  return id ? `https://${id}.public.blob.vercel-storage.com` : "";
+}
 export type App = { Bindings: Env };
 export async function config(db: D1Database) {
   const s = await db

@@ -1,3 +1,4 @@
+export const MAX_MEDIA_BYTES = 250_000;
 export const turns = [
   ["Missed calls", "Booked visits"],
   ["Paper bill", "Automatic invoice"],

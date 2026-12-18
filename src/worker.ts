@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { html, raw } from "hono/html";
 import { head, foot, logo } from "./common";
 import { landing } from "./landing";
-import { config, posts, type App, type Env } from "./db";
+import { config, posts, blobBase, type App, type Env } from "./db";
 import { previews, indexPage, article, langSelect, resources } from "./reading";
 import { languages } from "./data";
 import { api } from "./api";
@@ -10,13 +10,15 @@ import { og } from "./og";
 const app = new Hono<App>();
 app.route("/api", api);
 app.get("/media/:key", async (c) => {
-  const key = c.req.param("key");
-  if (!/^[0-9a-f-]+\.(webp|jpg)$/.test(key)) return c.notFound();
-  const file = await c.env.MEDIA.get(key);
-  return file
-    ? new Response(file.body as unknown as ReadableStream, {
+  const key = c.req.param("key"),
+    base = blobBase(c.env.BLOB_READ_WRITE_TOKEN);
+  if (!base || !/^[0-9a-f-]+-(480|1200)\.webp$/.test(key))
+    return c.notFound();
+  const file = await fetch(`${base}/media/${key}`);
+  return file.ok
+    ? new Response(file.body, {
         headers: {
-          "Content-Type": file.httpMetadata?.contentType || "image/webp",
+          "Content-Type": "image/webp",
           "X-Content-Type-Options": "nosniff",
           "Cache-Control": "public,max-age=86400",
         },
