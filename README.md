@@ -1,0 +1,75 @@
+# Your Life Turner
+
+A Hono Worker renders the public pages from D1. Workers Assets serves the bundled browser scripts, local fonts, illustrations and styles. R2 holds owner uploads. The landing page, Journal and dashboard have separate browser entry points.
+
+## Local setup
+
+Use Node 24 and pnpm 11.25.0. From the project directory run
+
+```sh
+pnpm install
+pnpm build
+pnpm dev
+```
+
+Open http://localhost:3000. The dev command builds the assets, applies local migrations and starts Wrangler. Run `pnpm exec vite build` after changing browser scripts or CSS. Restart Wrangler after editing environment variables. The build includes a TypeScript check and dry run of the Worker.
+
+The first migration creates the tables. The second inserts nine starting guides and prompts. Dates reflect the initial import. The table reservation guide includes Hinglish and Hindi. Other translations fall back to English. Worked examples are screenshots of sample data layouts. Replace them with product screenshots and add your own reel links when available. The mascot and studio are original illustrations. The dial loads Three.js on demand, uses GSAP for the snap and transitions, and retains its SVG controls when WebGL is unavailable. The play icon on the first example opens the full WhatsApp conversation.
+
+## Site configuration
+
+Use `site.config.ts` for contact defaults. Check the number, email, HTTPS domain without a trailing slash, location, social URLs, and optional share image. The public Instagram and email links are configured. Empty social links are hidden. Settings saved by the owner in D1 take precedence over these defaults. Set analytics to `consent` to ask readers before collecting events. It starts off.
+
+In `wrangler.jsonc`, replace the zero database ID and the blank public Turnstile site key. Add your hostname to the Turnstile widget. Verify the sending domain with Resend. The configured professional address sends and receives enquiry mail.
+
+For local testing only put these keys into an untracked `.dev.vars` file. Use separate test values for each environment.
+
+| Name | Purpose |
+| --- | --- |
+| SESSION_SECRET | A random secret of at least 32 characters for session token digests. Generate with `openssl rand -hex 32`. |
+| TURNSTILE_SITE_KEY | Public widget key. Set in Wrangler vars for production. |
+| TURNSTILE_SECRET | Server verification secret for the same widget. |
+| RESEND_API_KEY | Resend key allowed to send mail from your domain. |
+
+When verification is unavailable the form offers a WhatsApp fallback. If D1 saves an enquiry and mail fails, the enquiry stays in the inbox. Without a session secret, owner access is disabled.
+
+## Create the owner
+
+Use a private terminal. Load OWNER_EMAIL and OWNER_PASSWORD into the environment. A password manager can generate a long unique password. For Bash, use
+
+```sh
+read -rp "Owner email " OWNER_EMAIL
+read -rsp "Owner password " OWNER_PASSWORD
+export OWNER_EMAIL OWNER_PASSWORD
+pnpm seed
+unset OWNER_PASSWORD OWNER_EMAIL
+```
+
+The password must have at least 14 characters. Scan the terminal QR code with an authenticator and store the backup key privately. The command above targets local D1. For production repeat the steps with `pnpm seed --remote`. Reseeding replaces the single account, resets the authenticator and signs out all sessions. Keep D1 access private because it holds the authenticator key. Never include .dev.vars or work files in source control.
+
+## Deploy to Cloudflare
+
+1. Sign in with `pnpm exec wrangler login`. Confirm the correct account with `pnpm exec wrangler whoami`. Enable R2 on this account.
+2. Run `pnpm exec wrangler d1 create ylt`. Copy the returned database ID into the existing DB binding in wrangler.jsonc.
+3. Run `pnpm exec wrangler r2 bucket create your-life-turner-media`. If the bucket name changes, update the MEDIA binding.
+4. Fill in the site settings and Turnstile site key. Run `pnpm exec wrangler d1 migrations apply ylt --remote`, then seed the remote owner as described above.
+5. Set each secret interactively and deploy.
+
+```sh
+pnpm exec wrangler secret put SESSION_SECRET
+pnpm exec wrangler secret put TURNSTILE_SECRET
+pnpm exec wrangler secret put RESEND_API_KEY
+pnpm run deploy
+```
+
+6. Attach the configured domain under the Worker’s Domains & Routes. Check the hostname on Turnstile, submit a test enquiry and verify both the inbox and the notification. Check a media upload, the public guide, and its share image. The daily Worker trigger purges trash after 30 days and old analytics after 91 days.
+
+## Add a guide
+
+Use Posts → New guide at /admin. Write the English title and a unique lowercase slug. Add an introduction, steps, images with alt text, a prompt, checks and FAQ blocks. Add a Reel block only if you have an HTTPS video link. Preview before publishing. See owner-guide.md for the full workflow.
+
+To change starter content for a fresh installation, edit src/data.ts and src/content.ts and run `node scripts/content.mjs`. This regenerates migration 0002. For existing installations use the editor or a new migration. Keep starter slugs in sync with library links. To regenerate example screenshots run `pnpm build` then `CHROME=/path/to/chromium node scripts/examples.mjs` and rebuild. The static font in src/font.bin is the Latin Archivo face for PNG rendering. Its OFL license is included.
+
+## Checks
+
+With the development server running and no production keys, run `pnpm test`. Set CHROME to the Chromium binary if it is outside /usr/bin. Screenshots are written under work/shots. The browser checks use the starter library and exercise the unavailable-server fallback. Run them against a local test database only.

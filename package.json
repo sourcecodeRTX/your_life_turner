@@ -1,0 +1,42 @@
+{
+  "name": "your-life-turner",
+  "private": true,
+  "type": "module",
+  "version": "1.0.0",
+  "packageManager": "pnpm@11.25.0",
+  "scripts": {
+    "build": "vite build && tsc --noEmit && wrangler deploy --dry-run --outdir work/check",
+    "dev": "vite build && pnpm migrate && wrangler dev --ip 0.0.0.0 --port 3000",
+    "migrate": "wrangler d1 migrations apply ylt --local",
+    "seed": "node scripts/owner.mjs",
+    "test": "node scripts/check.mjs && node scripts/shots.mjs",
+    "deploy": "pnpm build && wrangler deploy"
+  },
+  "dependencies": {
+    "@fontsource-variable/archivo": "^5.3.1",
+    "@fontsource-variable/bricolage-grotesque": "^5.3.2",
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@fontsource-variable/fraunces": "^5.3.2",
+    "@fontsource-variable/instrument-sans": "^5.3.1",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@fontsource-variable/noto-sans-devanagari": "^5.3.2",
+    "@fontsource/caveat": "^5.3.1",
+    "@resvg/resvg-wasm": "^2.6.2",
+    "gsap": "^3.15.1",
+    "hono": "^5.0.3",
+    "lucide": "^1.93.0",
+    "qrcode": "^1.5.4",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261214.1",
+    "@types/node": "^26.6.12",
+    "@types/qrcode": "^1.5.6",
+    "@types/three": "^0.187.0",
+    "playwright-core": "^1.66.0",
+    "prettier": "^3.10.3",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4",
+    "wrangler": "^4.175.0"
+  }
+}

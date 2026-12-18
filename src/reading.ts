@@ -1,0 +1,301 @@
+import { html } from "hono/html";
+import { i, copy, faq, talk } from "./common";
+import {
+  categories,
+  groups,
+  languages,
+  recipes,
+  type Post,
+  type Block,
+  type Translation,
+} from "./data";
+import type { Site } from "../site.config";
+import { safe } from "./db";
+export const langSelect = (lang: string) =>
+  html`<select id="language" aria-label="Language">
+    ${Object.entries(languages).map(([v, l]) => html`<option value="${v}" ${v === lang ? "selected" : ""}>${l}</option>`)}
+  </select>`;
+const time = (t: Translation) =>
+  Math.max(1, Math.ceil(JSON.stringify(t.blocks).split(/\s+/).length / 180)) +
+  " min read";
+const date = (p: Post) =>
+  new Date(p.publish || Date.now()).toLocaleDateString("en-GB", {
+    timeZone: "Asia/Kolkata",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+const path = (p: Post, l: string) =>
+  "/journal/" + p.slug + (l === "en" ? "" : "?lang=" + l);
+function thumbnail(p: Post, t: Translation) {
+  const upload = t.blocks.find((b) => b.type === "cover" && b.image);
+  const art = ["table", "visit", "bill"].includes(p.slug)
+    ? p.slug + "-guide"
+    : p.slug;
+  const src = upload?.image
+    ? upload.image + "-480.webp"
+    : recipes.some((r) => r[0] === p.slug)
+      ? "/art/" + art + ".webp"
+      : null;
+  return src
+    ? html`<img
+        class="guideArt"
+        width="760"
+        height="500"
+        loading="lazy"
+        src="${src}"
+        alt="${upload?.alt || ""}"
+      />`
+    : "";
+}
+export function previews(posts: Post[], l = "en") {
+  return html`<div class="grid">
+    ${posts.slice(0, 3).map((p) => {
+      let t = p.translations[l] || p.translations.en,
+        reel = t.blocks.find((b) => b.type === "reel");
+      return html`<article class="card cover">
+        <a href="${path(p, l)}"
+          >${thumbnail(p, t)}
+          <div class="gridpaper pad">
+            <small class="chip">${p.category}</small>
+            <h3>${t.title}</h3>
+          </div>
+          <div class="pad meta">
+            ${p.level} · ${time(t)} ${i("ArrowUpRight")}
+          </div></a
+        >${reel && safe(reel.text) ? html`<a class="btn" href="${reel.text}">Reel</a>` : ""}
+      </article>`;
+    })}
+  </div>`;
+}
+export function indexPage(posts: Post[], l: string) {
+  return html`<div class="wrap page">
+    <div class="meta">YLT / Journal</div>
+    <h1 class="title">
+      ${l === "hi" ? "खुद बनाना सीखें।" : l === "en-IN" ? "Khud banana seekhein." : "Free, step-by-step guides."}
+    </h1>
+    <div class="actions">
+      <input
+        id="search"
+        type="search"
+        aria-label="Search guides"
+        placeholder="Search guides"
+      /><a class="btn" href="/resources">Prompt library ${i("ArrowUpRight")}</a>
+    </div>
+    <div class="pills" id="categories">
+      ${["All", ...categories].map((c, j) => html`<button aria-pressed="${String(!j)}">${c}</button>`)}
+    </div>
+    ${posts.map((p, k) => {
+      const t = p.translations[l] || p.translations.en;
+      return html`<a
+        class="journalRow"
+        data-category="${p.category}"
+        data-level="${p.level}"
+        href="${path(p, l)}"
+        ><div class="number">
+          <span class="meta">${String(k + 1).padStart(2, "0")}</span
+          >${thumbnail(p, t)}
+        </div>
+        <div>
+          <div class="meta">
+            ${p.category} · ${time(t)} · ${p.level} · ${date(p)}
+          </div>
+          <h3>${t.title}</h3>
+          <p>${t.excerpt}</p>
+          <div class="actions">
+            ${Object.keys(p.translations).map((l) => html`<span class="chip">${languages[l as keyof typeof languages]}</span>`)}
+          </div>
+        </div>
+        ${i("ArrowUpRight", 35)}</a
+      >`;
+    })}
+    <p role="status" id="end">End of guides</p>
+  </div>`;
+}
+const image = (src: string, alt: string, caption: string) =>
+  html`<figure>
+    <picture
+      ><source
+        type="image/webp"
+        srcset="${src}-480.webp 480w, ${src}-1200.webp 1200w"
+        sizes="(max-width:760px) 90vw, 680px" />
+      <img
+        loading="lazy"
+        src="${src}.jpg"
+        alt="${alt || caption}"
+        width="1200"
+        height="630"
+    /></picture>
+    <figcaption>${caption}</figcaption>
+  </figure>`;
+export function article(
+  p: Post,
+  posts: Post[],
+  l: string,
+  s: Site,
+  origin: string,
+  preview = false,
+) {
+  const t = p.translations[l] || p.translations.en,
+    b = t.blocks;
+  const link = origin + path(p, l) + (l === "en" ? "?" : "&") + "utm_source=";
+  const headings = b
+    .map((v, k) => ({ ...v, k }))
+    .filter((v) => v.type === "heading" || v.type === "step");
+  const prompts = b
+    .filter((v) => v.type === "prompt")
+    .map((v) => v.text)
+    .join("\n\n");
+  let count = 0;
+  const render = (
+    { type, text, detail = "", image: src, alt }: Block,
+    j: number,
+  ) => {
+    switch (type) {
+      case "heading":
+        return html`<h2 id="b${j}">${text}</h2>`;
+      case "step":
+        return html`<h3 id="b${j}">${++count}. ${text}</h3>
+          <p>${detail}</p>
+          ${src ? image(src, alt || text, src.startsWith("/examples/") ? "Example · " + text : text) : ""}`;
+      case "image":
+        return src ? image(src, alt || text, text) : "";
+      case "prompt":
+        return html`<div class="prompt card pad">
+          <pre>${text}</pre>
+          ${copy(text)}
+        </div>`;
+      case "checklist":
+        return html`<div class="checklist">
+          ${text.split("\n").map((v) => html`<label><input type="checkbox" />${v}</label>`)}
+        </div>`;
+      case "callout":
+        return html`<aside><strong>${text}</strong> ${detail}</aside>`;
+      case "divider":
+        return html`<hr />`;
+      case "reel":
+        return safe(text)
+          ? html`<a class="card reel pad" href="${text}"
+              >${i("Play")} Watch the reel ${i("ArrowUpRight")}</a
+            >`
+          : "";
+      case "faq":
+        return faq(text, detail);
+      case "cta":
+        return html`<aside>
+          <h3>${text}</h3>
+          ${talk(s, "Message on WhatsApp", "Hi, could you help me with " + t.title + "?")}
+        </aside>`;
+      default:
+        return html`<p>${text}</p>`;
+    }
+  };
+  const cover = b.find((v) => v.type === "cover");
+  const example = recipes.findIndex((r) => r[0] === p.slug);
+  const src =
+    cover?.image || (example >= 0 ? "/examples/" + p.slug + "cover" : "");
+  return html`<div id="progress"></div>
+    <div class="wrap page">
+      <a href="/journal?lang=${l}" class="meta">← Journal</a>
+      <h1 class="title">${t.title}</h1>
+      <div class="actions">
+        <span class="meta"
+          >${p.category} · ${p.level} · ${date(p)} · ${time(t)}</span
+        ><button class="btn light" id="smaller" aria-label="Decrease text size">
+          A−</button
+        ><button class="btn light" id="bigger" aria-label="Increase text size">
+          A+
+        </button>
+      </div>
+      ${!p.translations[l] ? html`<p role="status" lang="en">This guide is available in English.</p>` : ""}
+      <div class="reading">
+        <details class="toc" open>
+          <summary>On this page ${i("Plus")}</summary>
+          ${headings.map((h) => html`<a href="#b${h.k}">${h.text}</a>`)}
+        </details>
+        <article class="prose" lang="${p.translations[l] ? l : "en"}">
+          ${
+            src
+              ? image(src, cover?.alt || t.title, cover?.text || t.title)
+              : preview
+                ? html`<figure>
+                    <div class="card pad yellow">
+                      <span class="meta">YLT / ${p.category}</span>
+                      <h3>${t.title}</h3>
+                    </div>
+                    <figcaption>${t.title}</figcaption>
+                  </figure>`
+                : html`<figure>
+                    <img
+                      width="1200"
+                      height="630"
+                      loading="lazy"
+                      alt="${t.title}"
+                      src="/og/${p.slug}.png"
+                    />
+                    <figcaption>${t.title}</figcaption>
+                  </figure>`
+          }
+          <p>${t.excerpt}</p>
+          ${b.map((v, j) => (v.type === "cover" ? "" : render(v, j)))}
+        </article>
+      </div>
+      ${
+        preview
+          ? ""
+          : html`<div class="actions share">
+                ${copy(link + "copy", "Copy link")}<a
+                  class="btn"
+                  href="https://wa.me/?text=${encodeURIComponent(t.title + " " + link + "whatsapp")}"
+                  >Share on WhatsApp</a
+                >${prompts ? copy(prompts, "Copy prompt") : ""}
+              </div>
+              <h2>Related guides</h2>
+              ${previews(
+                posts
+                  .filter((o) => p.id !== o.id)
+                  .sort(
+                    (a, b) =>
+                      Number(b.category === p.category) -
+                      Number(a.category === p.category),
+                  ),
+                l,
+              )}`
+      }
+    </div>`;
+}
+export function resources(prompts: any[], posts: Post[]) {
+  return html`<div class="wrap page">
+    <span class="meta">YLT / Resources</span>
+    <h1 class="title">Ready-to-use prompts.</h1>
+    <p>
+      A prompt is a set of instructions for an AI tool. Replace the brackets
+      before you paste it.
+    </p>
+    ${copy(prompts.map((p) => p.text).join("\n\n"), "Copy all prompts")}
+    ${groups.map(
+      (g, k) =>
+        html`<h2>${g}</h2>
+          <div class="grid">
+            ${prompts
+              .filter((p) => p.group === k)
+              .map(
+                (p) =>
+                  html`<article class="card pad">
+                    <span class="chip">${p.who}</span>
+                    <h3>${p.title}</h3>
+                    <p>${p.use}</p>
+                    <pre>${p.text}</pre>
+                    <b>How to use this</b>
+                    <p>
+                      ${p.note} Edit the prompt to match, then check the answer.
+                    </p>
+                    <div class="actions">
+                      ${copy(p.text)}${posts.filter((v) => v.translations.en.blocks.some((b) => b.type === "prompt" && b.text === p.text)).map((v) => html`<a class="btn" href="/journal/${v.slug}">Open the guide ${i("ArrowUpRight")}</a>`)}
+                    </div>
+                  </article>`,
+              )}
+          </div>`,
+    )}
+  </div>`;
+}

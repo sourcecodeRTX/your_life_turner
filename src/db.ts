@@ -1,0 +1,39 @@
+import type { D1Database, R2Bucket, Fetcher } from "@cloudflare/workers-types";
+import type { Post } from "./data";
+import { site } from "../site.config";
+export type Env = {
+  DB: D1Database;
+  MEDIA: R2Bucket;
+  ASSETS: Fetcher;
+  SESSION_SECRET?: string;
+  TURNSTILE_SECRET?: string;
+  TURNSTILE_SITE_KEY?: string;
+  RESEND_API_KEY?: string;
+};
+export type App = { Bindings: Env };
+export async function config(db: D1Database) {
+  const s = await db
+    .prepare("SELECT config FROM settings WHERE id=1")
+    .first<string>("config");
+  return { ...site, ...(s ? JSON.parse(s) : {}) } as typeof site;
+}
+export async function posts(db: D1Database, admin = false) {
+  const { results } = await db
+    .prepare(
+      `SELECT p.*,t.lang,t.title,t.status,t.excerpt,t.blocks FROM posts p JOIN translations t ON p.id=t.post ${admin ? "" : "WHERE p.trash IS NULL AND p.publish <= ?1 AND t.status='Ready'"} ORDER BY p.publish DESC`,
+    )
+    .bind(...(admin ? [] : [Date.now()]))
+    .all<any>();
+  const list = new Map<number, Post>();
+  for (const { lang, title, excerpt, status, blocks, ...p } of results) {
+    if (!list.has(p.id)) list.set(p.id, { ...p, translations: {} } as Post);
+    list.get(p.id)!.translations[lang] = {
+      title,
+      excerpt,
+      status,
+      blocks: JSON.parse(blocks),
+    };
+  }
+  return Array.from(list.values()).filter((p) => p.translations.en);
+}
+export const safe = (v = "") => (/^https:\/\//.test(v) ? v : "");

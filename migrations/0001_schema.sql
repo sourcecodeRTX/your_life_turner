@@ -1,0 +1,12 @@
+CREATE TABLE posts(id INTEGER PRIMARY KEY, slug TEXT UNIQUE NOT NULL,category TEXT NOT NULL,level TEXT NOT NULL, publish INTEGER,trash INTEGER,updated INTEGER NOT NULL);
+CREATE TABLE translations(post INTEGER REFERENCES posts(id) ON DELETE CASCADE, lang TEXT,status TEXT,title TEXT,excerpt TEXT,blocks TEXT,PRIMARY KEY(post,lang));
+CREATE TABLE prompts(id TEXT PRIMARY KEY,content TEXT NOT NULL);
+CREATE TABLE enquiries(id INTEGER PRIMARY KEY,created INTEGER,data TEXT,source TEXT,status TEXT DEFAULT 'New',notes TEXT DEFAULT '');
+CREATE TABLE settings(id INTEGER PRIMARY KEY,config TEXT);
+CREATE TABLE owner(id INTEGER PRIMARY KEY CHECK(id=1),email TEXT,salt TEXT,password TEXT,totp TEXT,last_code INTEGER DEFAULT 0);
+CREATE TABLE sessions(id TEXT PRIMARY KEY,seen INTEGER);
+CREATE TABLE audit(id INTEGER PRIMARY KEY,created INTEGER,action TEXT,slug TEXT);
+CREATE TABLE attempts(ip TEXT,created INTEGER);
+CREATE TABLE events(id INTEGER PRIMARY KEY,created INTEGER,path TEXT,reader TEXT,visit TEXT,event TEXT,value INTEGER);
+CREATE INDEX dates ON events(created,path,event);
+CREATE TABLE media(id TEXT PRIMARY KEY,alt TEXT,name TEXT,created INTEGER);

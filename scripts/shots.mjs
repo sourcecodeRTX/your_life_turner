@@ -1,0 +1,80 @@
+import { chromium } from "playwright-core";
+import { mkdirSync } from "node:fs";
+const b = await chromium.launch({
+  executablePath: process.env.CHROME || "/usr/bin/chromium",
+  args: ["--no-sandbox"],
+});
+for (let [width, height] of [
+  [1440, 900],
+  [390, 844],
+  [360, 800],
+  [768, 1024],
+  [1920, 1080],
+  [1024, 768],
+  [1280, 800],
+  [741, 900],
+]) {
+  const p = await b.newPage({
+    viewport: { width, height },
+    reducedMotion: "reduce",
+  });
+  p.on("pageerror", (e) => console.log(e));
+  p.on(
+    "console",
+    (m) => m.type() === "error" && console.log("console", m.text()),
+  );
+  await p.goto("http://localhost:3000");
+  await p.evaluate(() => document.fonts.ready);
+  const path = "work/shots/" + width + "/";
+  mkdirSync(path, { recursive: true });
+  for (const el of await p.locator("main>section,footer").all()) {
+    const id = (await el.getAttribute("id")) || "footer";
+    await el.evaluate((e) => e.scrollIntoView({ block: "start" }));
+    await p.waitForTimeout(70);
+    const bad = await el.evaluate((e) => [
+      e.scrollWidth,
+      e.clientWidth,
+      [...e.querySelectorAll("*")]
+        .filter(
+          (x) =>
+            x.getBoundingClientRect().right > innerWidth + 1 ||
+            x.getBoundingClientRect().left < -1,
+        )
+        .slice(0, 3)
+        .map((x) => x.outerHTML.slice(0, 80)),
+    ]);
+    if (bad[0] > bad[1] || bad[2].length) console.log(width, id, bad);
+    if ([1440, 390, 360, 768].includes(width))
+      await el.screenshot({ path: path + id + ".png", timeout: 6000 });
+  }
+  await p.evaluate(async () => {
+    for (
+      let y = document.documentElement.scrollHeight;
+      y > 0;
+      y -= innerHeight * 0.8
+    ) {
+      window.scrollTo(0, y);
+      await new Promise(requestAnimationFrame);
+    }
+    scrollTo(0, 0);
+  });
+  for (const route of [
+    "/journal",
+    "/journal/table?lang=hi",
+    "/journal/visit?lang=hi",
+    "/resources",
+    "/admin",
+  ]) {
+    await p.goto("http://localhost:3000" + route);
+    await p.evaluate(() => document.fonts.ready);
+    if (
+      await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)
+    )
+      console.log("overflow", route, width);
+    if ([390, 1440].includes(width))
+      await p.screenshot({ path: path + route.split("/").pop() + ".png" });
+  }
+  console.log(width, "done");
+  await p.close();
+}
+await b.close();
