@@ -1,6 +1,7 @@
 import { pbkdf2Sync, randomBytes } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { writeFileSync, mkdirSync, unlinkSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import qr from "qrcode";
 const { OWNER_EMAIL: email, OWNER_PASSWORD: password } = process.env;
 if (
@@ -31,10 +32,11 @@ writeFileSync(
 );
 try {
   execFileSync(
-    "pnpm",
+    process.execPath,
     [
-      "exec",
-      "wrangler",
+      fileURLToPath(
+        new URL("../node_modules/wrangler/bin/wrangler.js", import.meta.url),
+      ),
       "d1",
       "execute",
       "ylt",
