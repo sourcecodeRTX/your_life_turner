@@ -1,9 +1,10 @@
+import { serveMedia } from "./media";
 import { Hono } from "hono";
 import { html, raw } from "hono/html";
 import { head, foot, logo } from "./common";
 import { landing } from "./landing";
 import { config, posts, blobBase, type App, type Env } from "./db";
-import { previews, indexPage, article, langSelect, resources } from "./reading";
+import { catalog, indexPage, article, langSelect, resources } from "./reading";
 import { languages } from "./data";
 import { api } from "./api";
 import { og } from "./og";
@@ -12,18 +13,8 @@ app.route("/api", api);
 app.get("/media/:key", async (c) => {
   const key = c.req.param("key"),
     base = blobBase(c.env.BLOB_READ_WRITE_TOKEN);
-  if (!base || !/^[0-9a-f-]+-(480|1200)\.webp$/.test(key))
-    return c.notFound();
-  const file = await fetch(`${base}/media/${key}`);
-  return file.ok
-    ? new Response(file.body, {
-        headers: {
-          "Content-Type": "image/webp",
-          "X-Content-Type-Options": "nosniff",
-          "Cache-Control": "public,max-age=86400",
-        },
-      })
-    : c.notFound();
+  if (!base) return c.notFound();
+  return serveMedia(`${base}/media/${key}`, key, c.req.header("range"));
 });
 app.get("/admin", async (c) => {
   c.header("X-Robots-Tag", "noindex, nofollow");
@@ -69,6 +60,31 @@ app.get("*", async (c) => {
         "/sitemap.xml",
     );
   const list = await posts(db);
+  const setup = list.find((p) => path === "/journal/" + p.slug + "/setup.txt");
+  if (setup) {
+    const lang = url.searchParams.get("lang") || "en";
+    const t =
+      (Object.hasOwn(languages, lang) && setup.translations[lang]) ||
+      setup.translations.en;
+    c.header(
+      "Content-Disposition",
+      `attachment; filename="${setup.slug}-setup.txt"`,
+    );
+    c.header("X-Content-Type-Options", "nosniff");
+    return c.text(
+      [
+        t.title,
+        t.excerpt,
+        ...t.blocks.map((b) =>
+          [b.text, b.detail, b.url, ...(b.runs || []).map((r) => r.href)]
+            .filter(Boolean)
+            .join("\n"),
+        ),
+      ]
+        .filter(Boolean)
+        .join("\n\n"),
+    );
+  }
   const found = list.find(
     (p) => path === "/journal/" + p.slug || path === "/og/" + p.slug + ".png",
   );
@@ -105,7 +121,7 @@ app.get("*", async (c) => {
     body,
     script = "base";
   if (path === "/") {
-    body = landing(s, origin, c.env.TURNSTILE_SITE_KEY || "", previews(list));
+    body = landing(s, origin, c.env.TURNSTILE_SITE_KEY || "", catalog(list));
     script = "home";
   } else if (path === "/journal") {
     title = "Journal · Free business guides";

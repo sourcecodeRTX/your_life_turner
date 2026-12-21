@@ -30,7 +30,15 @@ export const categories = [
   "Business Setup",
 ];
 export const languages = { en: "English", "en-IN": "Hinglish", hi: "हिन्दी" };
+export type Run = {
+  text: string;
+  bold?: boolean;
+  italic?: boolean;
+  href?: string;
+};
 export type Block = {
+  runs?: Run[];
+  url?: string;
   type: string;
   text: string;
   detail?: string;
@@ -207,33 +215,58 @@ export const recipes = [
 ] as const;
 export const workflows = [
   [
-    "Real estate",
-    1,
-    "You call back and compare calendars.",
-    "Buyers choose an open visit time.",
-  ],
-  [
-    "Restaurant",
-    0,
+    "WhatsApp booking",
     "A table request waits in a busy chat.",
-    "The system checks the diary and confirms an open table.",
+    "Check availability and confirm an open table.",
+    [
+      ["wa", "WhatsApp", "4 seats · 8 PM"],
+      ["Search", "Check slots", "1 table free"],
+      ["Calendar", "Book table", "Table 07"],
+      ["Send", "Send reply", "Confirmed"],
+    ],
   ],
   [
-    "Retail and clothing",
-    4,
-    "Staff check sizes one message at a time.",
-    "A reply pulls available sizes from your stock list.",
+    "AI lead reply",
+    "Staff answer each question from scratch.",
+    "Draft a reply from verified shop information.",
+    [
+      ["MessagesSquare", "New lead", "Size M?"],
+      ["Sparkle", "AI assistant", "Check inventory"],
+      ["ShoppingBag", "Stock lookup", "3 in stock"],
+      ["wa", "Draft reply", "M available"],
+    ],
   ],
   [
-    "Gym and classes",
-    5,
-    "You copy trial requests into a notebook.",
-    "Each form fills a row in your class roster.",
+    "Invoice sync",
+    "You calculate each bill by hand.",
+    "Update totals and log the sale in a spreadsheet.",
+    [
+      ["ReceiptText", "New order", "2 × ₹600"],
+      ["CodeXml", "Add delivery", "+ ₹50"],
+      ["FileText", "Google Sheets", "Row 14 added"],
+      ["CheckCheck", "Invoice ready", "₹1,250"],
+    ],
   ],
   [
-    "Business software",
-    2,
-    "You add up each bill by hand.",
-    "The invoice totals update as you add items.",
+    "Property visits",
+    "You call back and compare calendars.",
+    "Buyers choose a time and receive an invitation.",
+    [
+      ["Globe", "Visit request", "Friday"],
+      ["Search", "Find slot", "11 AM free"],
+      ["CalendarCheck", "Add event", "30 min"],
+      ["Mail", "Send invite", "Delivered"],
+    ],
+  ],
+  [
+    "Class sign-up",
+    "You copy requests into a notebook.",
+    "Add each new student to the class roster.",
+    [
+      ["FileText", "New form", "Monday yoga"],
+      ["ListChecks", "Check seats", "2 open"],
+      ["Clipboard", "Update roster", "1 row added"],
+      ["Mail", "Email coach", "Sent"],
+    ],
   ],
 ] as const;

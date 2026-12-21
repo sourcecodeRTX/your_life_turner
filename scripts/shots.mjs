@@ -1,5 +1,6 @@
 import { chromium } from "playwright-core";
 import { mkdirSync } from "node:fs";
+const errors = [];
 const b = await chromium.launch({
   executablePath: process.env.CHROME || "/usr/bin/chromium",
   args: ["--no-sandbox"],
@@ -18,11 +19,11 @@ for (let [width, height] of [
     viewport: { width, height },
     reducedMotion: "reduce",
   });
-  p.on("pageerror", (e) => console.log(e));
-  p.on(
-    "console",
-    (m) => m.type() === "error" && console.log("console", m.text()),
-  );
+  p.on("pageerror", (e) => errors.push(e.message));
+  p.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  p.on("response", (r) => {
+    if (r.status() >= 400) errors.push(r.status() + " " + r.url());
+  });
   await p.goto("http://localhost:3000");
   await p.evaluate(() => document.fonts.ready);
   const path = "work/shots/" + width + "/";
@@ -43,7 +44,7 @@ for (let [width, height] of [
         .slice(0, 3)
         .map((x) => x.outerHTML.slice(0, 80)),
     ]);
-    if (bad[0] > bad[1] || bad[2].length) console.log(width, id, bad);
+    if (bad[0] > bad[1] || bad[2].length) errors.push([width, id, bad]);
     if ([1440, 390, 360, 768].includes(width))
       await el.screenshot({ path: path + id + ".png", timeout: 6000 });
   }
@@ -70,7 +71,7 @@ for (let [width, height] of [
     if (
       await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)
     )
-      console.log("overflow", route, width);
+      errors.push(["overflow", route, width]);
     if ([390, 1440].includes(width))
       await p.screenshot({ path: path + route.split("/").pop() + ".png" });
   }
@@ -78,3 +79,5 @@ for (let [width, height] of [
   await p.close();
 }
 await b.close();
+
+if (errors.length) throw Error(JSON.stringify(errors));

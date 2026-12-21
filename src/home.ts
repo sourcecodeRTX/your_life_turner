@@ -200,7 +200,7 @@ reduced.addEventListener("change", () => {
   gsap.killTweensOf(state);
   turn(index, false);
   for (const el of all(
-    ".request,.confirmed,.readout,.lib,[data-message],.marked svg",
+    ".request,.confirmed,.readout,[data-message],.marked svg",
   )) {
     gsap.killTweensOf(el);
     gsap.set(el, { clearProps: "transform,opacity,clipPath" });
@@ -217,46 +217,30 @@ const observer = new IntersectionObserver(
   { threshold: 0.12 },
 );
 all(".flip,.words strong,#workflows").forEach((el) => observer.observe(el));
-const cards = all(".lib"),
-  pills = all("[data-filter]");
-pills.forEach(
-  (p) =>
-    (p.onclick = () => {
-      pills.forEach((f) => f.setAttribute("aria-pressed", String(p === f)));
-      cards.forEach(
-        (c) =>
-          (c.hidden =
-            p.dataset.filter !== "All" && c.dataset.cat !== p.dataset.filter),
-      );
-      if (!reduced.matches) {
-        const selected = cards.filter((card) => !card.hidden);
-        gsap.fromTo(
-          selected,
-          { opacity: 0.6, y: 10 },
-          {
-            opacity: 1,
-            y: 0,
-            duration: 0.26,
-            stagger: 0.035,
-            overwrite: true,
-            ease: "power2.out",
-            clearProps: "transform,opacity",
-          },
-        );
-      }
-    }),
-);
 const tabs = all("[role=tab]");
 tabs.forEach((t, k) => {
   t.onclick = () =>
     tabs.forEach((a, n) => {
       a.setAttribute("aria-selected", String(k === n));
-      $("#wf" + n).hidden = k !== n;
+      a.tabIndex = k === n ? 0 : -1;
+      const panel = $("#wf" + n);
+      panel.hidden = k !== n;
+      if (k === n && !reduced.matches)
+        panel.animate(
+          [
+            { opacity: 0.55, translate: "0 6px" },
+            { opacity: 1, translate: "none" },
+          ],
+          { duration: 170, easing: "ease-out" },
+        );
     });
   t.onkeydown = (e) => {
     if (e.key.startsWith("Arrow")) {
       e.preventDefault();
-      let a = tabs[(k + (/Right|Down/.test(e.key) ? 1 : 4)) % 5];
+      let a =
+        tabs[
+          (k + (/Right|Down/.test(e.key) ? 1 : tabs.length - 1)) % tabs.length
+        ];
       a.focus();
       a.click();
     }

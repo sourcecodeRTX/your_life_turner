@@ -2,23 +2,23 @@
 
 ## Sign in privately
 
-Open your domain followed by /admin. Enter your owner email, password and the current six-digit code from your authenticator. Use a fresh code each time. Sign out when finished. After 30 minutes without dashboard requests, sign in again. If a key is missing, the dashboard identifies the setting to fix. If you lose your authenticator, follow the owner reset steps in README.md.
+Open your domain followed by /admin. Enter your owner email, password and the current six-digit code from your authenticator. Use a fresh code each time. Sign out when finished. After 30 minutes without dashboard requests, sign in again. If a key is missing, open Settings to see what is missing. If you lose your authenticator, follow the owner reset steps in README.md.
 
 ## Publish a guide
 
-1. Open Posts and select New guide. Start with a short English title and slug. The slug is the last part of the link, such as table-booking. Keep existing public slugs stable so shared links keep working.
-2. Write two sentences about the result. Choose the category and level.
-3. Choose a block type and select Add block. Start with a Before you start callout and a checklist, one item per line. Add numbered steps with details, a prompt, common mistakes, a test checklist, three frequent questions and a final offer of help. Use the arrows to move blocks.
-4. To include an image, first save the draft and upload the image in Media. Select it in a cover, image or step block. Write alt text that explains what the reader needs to see. Add a caption. Include a reel only when you have a real link.
-5. Check the save status. Undo and Redo work while the editor is open. Edits to a published guide go live on autosave. Choose Save as draft first to take it offline for a rewrite.
-6. Use the Hinglish or Hindi tab for translations. Copy English to start, translate the blocks and mark the translation Ready after checking it. Keep product names in English. Missing or draft languages display the English guide.
-7. Preview desktop and mobile. Check the warnings. A title and usable slug are needed to publish. Leave the schedule empty to publish now or choose a future time in India Standard Time. Scheduled guides appear automatically when that time arrives.
+1. Select **New post** or open an existing title in **Posts**. Enter an English title. The URL slug fills in automatically. Keep existing public slugs stable so shared links work.
+2. Pick a category. Open **Summary & level** to add an introduction and the reader’s skill level. Write in the canvas below the toolbar. Select text to format it or add a complete HTTPS link. Press Enter twice to leave a bullet list.
+3. Click where the illustration belongs and select **Image**. Choose an existing file or upload one. Enter alternative text describing what matters in the picture. The browser creates two WebP sizes. Click an inserted item to edit or remove it. **More** includes steps, prompts, checklists, callouts, FAQ and cover images.
+4. Use **Guide / PDF** to choose or upload a PDF up to 5 MB, or paste a direct HTTPS download URL. Give the button a clear name. Test external links while signed out. The other site controls whether a file opens or downloads. Readers can download a text copy if you skip this step.
+5. Use **Reel** for an H.264 MP4 with faststart or a WebM up to 2.5 MB. The editor captures a poster. The first reel plays silently on the guide card. Reduced-motion readers see the poster. Files in the public Blob store can be accessed by anyone with the file URL, including uploads for drafts.
+6. Use the language menu for Hinglish or Hindi. Choose **Copy English**, translate the text and mark it **Ready**. Missing or draft translations fall back to English.
+7. Use **Preview** to review desktop and mobile layouts. New drafts autosave. To go live, select **Published** and click **Publish**. For a future release, select **Scheduled**, enter a future time in India Standard Time and click **Schedule**. Changes to a live guide require **Update**. To take it offline, choose **Draft** and click **Save draft**.
 
 ## Share and measure
 
 Open Share & stats in Posts. Copy a tagged link or Instagram caption. WhatsApp, LinkedIn and X open their sharing screens. Review before sending. Export CSV downloads that guide’s views, completion and scroll depths.
 
-Select 7, 30 or 90 days in Overview. Completion means a visit reached at least three quarters of a guide. Read time measures time with the page visible. Analytics cover consenting browsers only. The same person on different devices can count more than once. An empty chart can mean tracking is off.
+Open Posts → Overview and select 7, 30 or 90 days. Completion means a visit reached at least three quarters of a guide. Read time measures time with the page visible. Analytics cover consenting browsers only. The same person on different devices can count more than once. An empty chart can mean tracking is off.
 
 ## Enquiries and settings
 
@@ -28,4 +28,4 @@ Use Settings to change the WhatsApp number, professional address, domain, locati
 
 ## Recover work
 
-In Posts, select one or more guides for a bulk action. Filter by Trash to restore a guide within 30 days. Permanent deletion requires its exact slug and cannot be undone. Audit records publishing, scheduling, trash, restore and deletion. In Media, check the guides listed under each image before deleting it. Replace an image everywhere it appears before removing the old file.
+In Posts, select one or more guides for a bulk action. Filter by Trash to restore a guide within 30 days. Permanent deletion requires its exact slug and cannot be undone. Settings → Audit history records publishing, scheduling, trash, restore and deletion. In Media, check the guides listed under each file before deleting it. Replace a file everywhere it appears before removing the old file.

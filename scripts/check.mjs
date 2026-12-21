@@ -1,3 +1,5 @@
+import { checkLinks } from "./links.mjs";
+import { adminCheck } from "./admin-check.mjs";
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 const browser = await chromium.launch({
@@ -12,8 +14,11 @@ const page = async (options) => {
     permissions: ["clipboard-read", "clipboard-write"],
     ...options,
   });
-  p.setDefaultTimeout(4500);
+  p.setDefaultTimeout(8000);
   p.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  p.on("response", (r) => {
+    if (r.status() >= 400) errors.push(r.status() + " " + r.url());
+  });
   p.on("pageerror", (e) => errors.push(e.message));
   await p.goto("/");
   await p.evaluate(() => document.fonts.ready);
@@ -55,16 +60,72 @@ try {
   await p.click("#play");
   await p.click("#dismiss");
   console.log("demo loop");
-  for (let [k, n] of [9, 2, 2, 1, 1, 1, 2].entries()) {
-    await p.locator("[data-filter]").nth(k).click();
-    assert.equal(await p.locator(".lib:visible").count(), n);
+  assert.deepEqual(
+    await p
+      .locator("main>section")
+      .evaluateAll((nodes) => nodes.map((n) => n.id)),
+    [
+      "hero",
+      "transformation",
+      "guides",
+      "workflows",
+      "services",
+      "faq",
+      "about",
+      "contact",
+    ],
+  );
+  await p.click('#nav [href="/#guides"]');
+  await p.waitForFunction(
+    () =>
+      Math.abs(document.querySelector("#guides").getBoundingClientRect().top) <
+      2,
+  );
+  const video = p.locator("#cards video").first();
+  await p.waitForFunction(() => !document.querySelector("#cards video").paused);
+  assert(
+    await video.evaluate(
+      (v) =>
+        v.loop &&
+        v.muted &&
+        v.playsInline &&
+        !v.controls &&
+        v.poster.endsWith(".webp") &&
+        getComputedStyle(v).pointerEvents === "none",
+    ),
+  );
+  for (const [name, count] of Object.entries({
+    Restaurant: 2,
+    Automation: 2,
+    Reels: 3,
+    Clothing: 1,
+    All: 9,
+  })) {
+    await p.click(`[data-filter="${name}"]`);
+    assert.equal(await p.locator("#cards .guideCard:visible").count(), count);
   }
-  await p.locator(".lib:visible [data-copy]").first().click();
-  assert((await p.evaluate(() => navigator.clipboard.readText())).length > 15);
-  console.log("filters copy");
+  const rect = await video.boundingBox();
+  await p.mouse.click(rect.x + rect.width / 2, rect.y + rect.height / 2);
+  await p.waitForURL("**/journal/table");
+  const setup = await p.request.get(
+    await p.getAttribute(".prose .download", "href"),
+  );
+  assert.match(setup.headers()["content-disposition"], /attachment/);
+  assert.match(await setup.text(), /Save your reply/);
+  await p.goto("/#library");
+  await p.waitForURL("**/#guides");
+  await p
+    .locator("#workflows")
+    .evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
+  await p.waitForFunction(() => document.querySelector("#cards video").paused);
+  console.log(
+    "section order, anchor, filters, video playback, card click, download, legacy link",
+  );
   for (let k = 0; k < 5; k++) {
     await p.click("#tab" + k);
     assert(await p.isVisible("#wf" + k));
+    assert.equal(await p.locator("#wf" + k + " .node").count(), 4);
+    assert.equal(await p.locator("#wf" + k + " .wire").count(), 3);
   }
   await p.press("#tab4", "ArrowRight");
   assert(await p.isVisible("#wf0"));
@@ -108,10 +169,10 @@ try {
   console.log("tabs FAQ validation fallback");
   await p.goto("/journal");
   await p.fill("#search", "WhatsApp");
-  assert.equal(await p.locator(".journalRow:visible").count(), 2);
+  assert.equal(await p.locator("#cards .guideCard:visible").count(), 2);
   await p.selectOption("#language", "hi");
   await p.waitForURL("**?lang=hi");
-  await p.locator(".journalRow").first().click();
+  await p.locator("#cards .guideCard").first().click();
   await p.waitForSelector("article[lang=hi]");
   assert((await p.innerText("h1")).includes("बुकिंग"));
   await p.click("#bigger");
@@ -172,14 +233,25 @@ try {
       .evaluate((el) => getComputedStyle(el).transitionDuration),
     "0s",
   );
+  await m.locator("#guides").scrollIntoViewIfNeeded();
+  assert(
+    await m
+      .locator("video")
+      .evaluateAll((list) =>
+        list.every((v) => v.paused && !v.hasAttribute("src")),
+      ),
+  );
   console.log("touch drag tap reduced motion");
   const n = await page({ javaScriptEnabled: false });
   assert(await n.locator("h1").isVisible());
-  assert.equal(await n.locator(".lib").count(), 9);
+  assert.equal(await n.locator("#cards .guideCard").count(), 9);
   assert(await n.locator(".confirmed").first().isVisible());
   assert(await n.locator("#services").isVisible());
   await n.click("summary");
   console.log("no JS");
+  await adminCheck(await page({}));
+  await checkLinks(p);
+  assert.deepEqual(errors, []);
 } catch (e) {
   console.log(e);
   process.exitCode = 1;
