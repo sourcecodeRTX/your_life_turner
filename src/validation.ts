@@ -1,0 +1,67 @@
+import { languages, type Post, type Block } from "./data";
+import { downloadUrl, https, videoUrl } from "./media";
+
+// Rich text is a flat list of text runs. Neither the editor nor the reader
+// accepts HTML strings as markup. Old blocks without runs stay unchanged.
+function validBlock(b: Block) {
+  if (
+    !b ||
+    typeof b.type !== "string" ||
+    typeof b.text !== "string" ||
+    [b.alt, b.image, b.detail, b.url].some(
+      (v) => v !== undefined && typeof v !== "string",
+    )
+  )
+    return "Invalid guide content.";
+  if (
+    b.image &&
+    (!b.alt?.trim() || !/^\/(examples|media)\/[a-z0-9-]+$/.test(b.image))
+  )
+    return "Choose an image and enter its alternative text.";
+  if (b.type === "download" && (!b.text.trim() || !downloadUrl(b.url)))
+    return "Add a download label and a PDF or valid HTTPS link.";
+  if (b.type === "video" && !videoUrl(b.url)) return "Choose an uploaded reel.";
+  if (b.runs !== undefined) {
+    if (
+      !Array.isArray(b.runs) ||
+      !b.runs.every(
+        (r) =>
+          r &&
+          typeof r.text === "string" &&
+          (r.href === undefined ||
+            (typeof r.href === "string" && https(r.href))) &&
+          [r.bold, r.italic].every(
+            (v) => v === undefined || typeof v === "boolean",
+          ),
+      ) ||
+      b.runs.map((r) => r.text).join("") !== b.text
+    )
+      return "Check formatting and use valid HTTPS links.";
+  }
+  return "";
+}
+export function validatePost(p: Post) {
+  if (
+    !p?.translations?.en ||
+    typeof p.slug !== "string" ||
+    typeof p.level !== "string" ||
+    typeof p.category !== "string" ||
+    (p.publish != null &&
+      (!Number.isSafeInteger(p.publish) ||
+        !Number.isFinite(new Date(p.publish).getTime())))
+  )
+    return "Check post details and publication date.";
+  for (const [lang, t] of Object.entries(p.translations)) {
+    if (
+      !Object.hasOwn(languages, lang) ||
+      !Array.isArray(t?.blocks) ||
+      [t.title, t.excerpt, t.status].some((v) => typeof v !== "string")
+    )
+      return "Invalid translation.";
+    for (const b of t.blocks) {
+      const error = validBlock(b);
+      if (error) return error;
+    }
+  }
+  return "";
+}

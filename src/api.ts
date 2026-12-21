@@ -2,13 +2,9 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import { config, posts, safe, blobBase, type App } from "./db";
-import {
-  needs,
-  types,
-  languages,
-  MAX_MEDIA_BYTES,
-  type Post,
-} from "./data";
+import { needs, types, languages, type Post } from "./data";
+import { keys, mime, validateFile } from "./media";
+import { validatePost } from "./validation";
 import { article } from "./reading";
 const enc = new TextEncoder();
 const hex = (v: ArrayBuffer) =>
@@ -252,6 +248,22 @@ api.post("/login", async (c) => {
   });
   return c.json({ ok: true });
 });
+api.on("GET", ["/session", "/admin/session"], async (c) => {
+  const { DB, SESSION_SECRET } = c.env;
+  if (!SESSION_SECRET || SESSION_SECRET.length < 32)
+    return c.json({
+      warning:
+        "Configure SESSION_SECRET (32 characters minimum) before signing in.",
+    });
+  if (!(await DB.prepare("SELECT id FROM owner WHERE id=1").first()))
+    return c.json({ warning: "Seed the owner account before signing in." });
+  const id = await digest(SESSION_SECRET, getCookie(c, "owner") || "");
+  return c.json({
+    signed: !!(await DB.prepare("SELECT id FROM sessions WHERE id=? AND seen>?")
+      .bind(id, Date.now() - 1800000)
+      .first()),
+  });
+});
 api.use("/admin/*", async (c, next) => {
   const secret = c.env.SESSION_SECRET,
     token = getCookie(c, "owner");
@@ -328,6 +340,12 @@ api.post("/admin/post", async (c) => {
     confirm: string;
   };
   const now = Date.now();
+  if (
+    !p ||
+    (p.id != null && !Number.isSafeInteger(p.id)) ||
+    !["delete", "trash", "restore", "save", "publish", "draft"].includes(action)
+  )
+    return c.json({ error: "Invalid action." }, 400);
   const old = p.id
     ? await db
         .prepare("SELECT * FROM posts WHERE id=?")
@@ -343,7 +361,8 @@ api.post("/admin/post", async (c) => {
       a,
       old?.slug || p.slug,
     );
-  if (old && ["delete", "trash", "restore"].includes(action)) {
+  if (["delete", "trash", "restore"].includes(action)) {
+    if (!old) return c.json({ error: "Post no longer exists." }, 404);
     if (action === "delete" && (!old.trash || confirm !== old.slug))
       return c.json({ error: "Type the exact slug to delete." }, 400);
     await db.batch([
@@ -359,6 +378,8 @@ api.post("/admin/post", async (c) => {
     ]);
     return c.json({ ok: true });
   }
+  const issue = validatePost(p);
+  if (issue) return c.json({ error: issue }, 400);
   if (old && old.updated !== p.updated)
     return c.json(
       { error: "Another edit was saved. Reload before editing." },
@@ -389,7 +410,9 @@ api.post("/admin/post", async (c) => {
     action === "publish"
       ? p.publish && p.publish > now
         ? p.publish
-        : now
+        : old?.publish && old.publish <= now
+          ? old.publish
+          : now
       : action === "draft"
         ? null
         : old?.publish || null;
@@ -407,17 +430,6 @@ api.post("/admin/post", async (c) => {
     ),
   ];
   for (const [lang, t] of Object.entries(p.translations)) {
-    if (!Object.hasOwn(languages, lang) || !Array.isArray(t.blocks))
-      return c.json({ error: "Invalid translation." }, 400);
-    for (const b of t.blocks)
-      if (
-        b.image &&
-        (!b.alt?.trim() || !/^\/(examples|media)\/[a-z0-9-]+$/.test(b.image))
-      )
-        return c.json(
-          { error: "Choose an image and enter its alternative text." },
-          400,
-        );
     batch.push(
       stmt(
         "INSERT OR REPLACE INTO translations VALUES(?,?,?,?,?,?)",
@@ -437,6 +449,9 @@ api.post("/admin/post", async (c) => {
 });
 api.post("/admin/preview", async (c) => {
   const { post, lang } = await c.req.json<any>();
+  const issue = validatePost(post);
+  if (issue || !Object.hasOwn(languages, lang))
+    return c.json({ error: issue || "Invalid language." }, 400);
   return c.html(article(post, [], lang, await config(c.env.DB), "", true));
 });
 api.post("/admin/inbox", async (c) => {
@@ -484,7 +499,7 @@ api.post("/admin/settings", async (c) => {
   return c.json({ ok: true });
 });
 const BLOB_API = "https://blob.vercel-storage.com";
-const MEDIA_VARIANTS = ["-480.webp", "-1200.webp"] as const;
+
 async function blobDelete(token: string, urls: string[]) {
   const res = await fetch(`${BLOB_API}/delete`, {
     method: "POST",
@@ -506,43 +521,59 @@ api.post("/admin/media", async (c) => {
       503,
     );
   const form = await c.req.formData(),
-    id = crypto.randomUUID(),
-    alt = String(form.get("alt") || "").trim();
-  if (!alt) return c.json({ error: "Alternative text required" }, 400);
-  const files: Array<readonly [string, File]> = [];
-  for (const suffix of MEDIA_VARIANTS) {
-    const f = form.get(suffix);
-    if (!(f instanceof File) || f.type !== "image/webp")
-      return c.json({ error: "Images must be WebP." }, 400);
-    if (!f.size || f.size > MAX_MEDIA_BYTES)
-      return c.json({ error: "Each WebP image must be under 250 KB." }, 400);
-    files.push([suffix, f]);
+    file = form.get("file"),
+    alt = String(form.get("alt") || "").trim(),
+    name = String(form.get("name") || "").trim();
+  const ext =
+    file instanceof File
+      ? new Map([
+          ["application/pdf", ".pdf"],
+          ["video/mp4", ".mp4"],
+          ["video/webm", ".webm"],
+        ]).get(file.type)
+      : "";
+  if (ext === undefined)
+    return c.json({ error: "Choose a PDF, MP4 or WebM file." }, 400);
+  if (!alt && !ext) return c.json({ error: "Alternative text required." }, 400);
+  const uuid = crypto.randomUUID(),
+    id = uuid + ext;
+  const files = new Map<string, File>();
+  for (const key of keys(id)) {
+    const part = ext && key === id ? file : form.get(key.slice(uuid.length));
+    if (!(part instanceof File))
+      return c.json(
+        { error: "Include a WebP poster or both image sizes." },
+        400,
+      );
+    const issue = await validateFile(part, key);
+    if (issue) return c.json({ error: issue }, 400);
+    files.set(key, part);
   }
   const uploaded: string[] = [];
-  for (const [suffix, f] of files) {
-    const res = await fetch(`${BLOB_API}/media/${id}${suffix}`, {
-      method: "PUT",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "x-api-version": "7",
-        "x-content-type": "image/webp",
-        "x-add-random-suffix": "0",
-        "Content-Type": "image/webp",
-      },
-      body: await f.arrayBuffer(),
-    });
-    if (!res.ok) {
-      // Remove any already-uploaded variant so failed uploads leave no orphans in Vercel Blob.
-      if (uploaded.length) await blobDelete(token, uploaded);
-      return c.json({ error: "Media upload failed." }, 502);
+  try {
+    for (const [key, part] of files) {
+      const res = await fetch(`${BLOB_API}/media/${key}`, {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "x-api-version": "7",
+          "x-content-type": mime(key),
+          "x-add-random-suffix": "0",
+          "Content-Type": mime(key),
+        },
+        body: await part.arrayBuffer(),
+      });
+      if (!res.ok) throw Error("Blob write failed");
+      uploaded.push(`${base}/media/${key}`);
     }
-    const data = (await res.json()) as { url?: string };
-    uploaded.push(data.url || `${base}/media/${id}${suffix}`);
+    await DB.prepare("INSERT INTO media VALUES(?,?,?,?)")
+      .bind(id, alt, name, Date.now())
+      .run();
+    return c.json({ id, alt, name });
+  } catch {
+    if (uploaded.length) await blobDelete(token, uploaded).catch(() => false);
+    return c.json({ error: "Media upload failed. Please retry." }, 502);
   }
-  await DB.prepare("INSERT INTO media VALUES(?,?,?,?)")
-    .bind(id, alt, String(form.get("name")), Date.now())
-    .run();
-  return c.json({ id });
 });
 api.post("/admin/remove", async (c) => {
   const { id, force } = await c.req.json<any>();
@@ -554,35 +585,25 @@ api.post("/admin/remove", async (c) => {
       503,
     );
   if (
+    typeof id !== "string" ||
+    !keys(id).every(mime) ||
+    !(await DB.prepare("SELECT id FROM media WHERE id=?").bind(id).first())
+  )
+    return c.json({ error: "Unknown media file." }, 404);
+  if (
     !force &&
     (await DB.prepare("SELECT post FROM translations WHERE instr(blocks,?)>0")
       .bind(id)
       .first())
   )
-    return c.json({ error: "This image is in use." }, 409);
+    return c.json({ error: "This file is in use." }, 409);
   if (
     !(await blobDelete(
       token,
-      MEDIA_VARIANTS.map((v) => `${base}/media/${id}${v}`),
+      keys(id).map((key) => `${base}/media/${key}`),
     ))
   )
-    return c.json({ error: "Failed to remove image from storage." }, 502);
+    return c.json({ error: "Failed to remove file from storage." }, 502);
   await DB.prepare("DELETE FROM media WHERE id=?").bind(id).run();
   return c.json({ ok: true });
-});
-api.get("/session", async (c) => {
-  const { DB, SESSION_SECRET } = c.env;
-  if (!SESSION_SECRET || SESSION_SECRET.length < 32)
-    return c.json({
-      warning:
-        "Configure SESSION_SECRET (32 characters minimum) before signing in.",
-    });
-  if (!(await DB.prepare("SELECT id FROM owner WHERE id=1").first()))
-    return c.json({ warning: "Seed the owner account before signing in." });
-  const id = await digest(SESSION_SECRET, getCookie(c, "owner") || "");
-  return c.json({
-    signed: !!(await DB.prepare("SELECT id FROM sessions WHERE id=? AND seen>?")
-      .bind(id, Date.now() - 1800000)
-      .first()),
-  });
 });

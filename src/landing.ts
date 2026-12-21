@@ -1,6 +1,6 @@
 import { html } from "hono/html";
-import { i, tag, talk, copy, faq, type Icon } from "./common";
-import { turns, workflows, recipes, needs, types } from "./data";
+import { i, tag, talk, faq, type Icon } from "./common";
+import { turns, workflows, needs, types } from "./data";
 import { wa, phone, type Site } from "../site.config";
 import QR from "qrcode";
 const demo = html`<div class="demo">
@@ -235,53 +235,6 @@ const instagram = html`<svg
   <circle cx="12" cy="12" r="4.5" />
   <circle cx="18" cy="6.5" r="1.2" fill="currentColor" stroke="none" />
 </svg>`;
-const samples = [
-  [
-    "A guest asks for a table for four",
-    "A table booked for 8 PM",
-    "Table for 4 · 8 PM",
-  ],
-  [
-    "A buyer picks Friday at 11 AM",
-    "A viewing on your calendar",
-    "Visit · Friday, 11 AM",
-  ],
-  [
-    "Two shirts at ₹600 plus ₹50 delivery",
-    "An invoice totalling ₹1,250",
-    "Invoice · ₹1,250",
-  ],
-  [
-    "A list of dishes with prices",
-    "A breakfast menu guests can scan",
-    "Breakfast menu",
-  ],
-  [
-    "A question about a yellow sweater",
-    "A reply with the sizes in stock",
-    "Size M · In stock",
-  ],
-  [
-    "A request for Monday yoga",
-    "A new row on the trial class list",
-    "Monday yoga · 7 AM",
-  ],
-  [
-    "A product page for running shoes",
-    "A button to ask about a fitting",
-    "Ask about a fitting",
-  ],
-  [
-    "A question about parking",
-    "A follow-up with the verified answer",
-    "1 parking space included",
-  ],
-  [
-    "A test enquiry from your phone",
-    "A checklist of form and email issues",
-    "Delivery checked",
-  ],
-];
 function compare(url: string) {
   const qr = QR.create(url + "/menu", { errorCorrectionLevel: "M" }).modules;
   const code = html`<svg
@@ -325,49 +278,41 @@ function compare(url: string) {
       </div>`,
   );
 }
-const nodeIcons: Icon[][] = [
-  ["MessagesSquare", "Calendar", "CalendarCheck"],
-  ["User", "Search", "Calendar"],
-  ["ShoppingBag", "ReceiptText", "FileText"],
-  ["Utensils", "Globe", "QrCode"],
-  ["MessagesSquare", "ShoppingBag", "Send"],
-  ["FileText", "Clipboard", "ListChecks"],
-  ["Monitor", "MousePointerClick", "wa"],
-  ["MapPin", "NotebookPen", "Send"],
-  ["FileText", "Search", "ListChecks"],
-];
 function flow(k: number) {
-  return html`<div class="flow gridpaper">
-    ${recipes[k][5].split("|").map((node, j) => html`<div style="--j:${j}"><span>${i(nodeIcons[k][j], 25)}</span>${node}</div>`)}
-  </div>`;
+  const [name, , , nodes] = workflows[k];
+  return html`<div class="canvasBar">
+      ${i("Workflow")} ${name}<span>● Active</span>
+    </div>
+    <div class="canvas">
+      ${nodes.map(
+        ([icon, label, payload], j) =>
+          html`<div class="node">
+            <small
+              >${["Trigger", "Logic", "App action", "Output"][j]}
+              ${i("Check", 16)}</small
+            >
+            <strong>${i(icon, 24)} ${label}</strong>
+            <code>${payload}</code>
+            ${
+              j === 3
+                ? ""
+                : html`<svg
+                    class="wire"
+                    aria-hidden="true"
+                    viewBox="0 0 100 60"
+                    preserveAspectRatio="none"
+                  >
+                    <path pathLength="100" d="M0 0 C55 0 45 60 100 60" />
+                    <path pathLength="100" d="M0 0 C55 0 45 60 100 60" />
+                  </svg>`
+            }
+          </div>`,
+      )}
+    </div>
+    <div class="runStatus">
+      ${i("CheckCheck", 18)} 200 OK · 4 steps complete
+    </div>`;
 }
-const steps = [
-  [
-    "A buyer opens your booking link.",
-    "The calendar shows free times.",
-    "The visit goes into your diary.",
-  ],
-  [
-    "A guest asks for a table for four.",
-    "Check the diary for a free table.",
-    "Send a time and a confirmation.",
-  ],
-  [
-    "A customer asks about a size.",
-    "Look up the latest stock count.",
-    "Reply with available options.",
-  ],
-  [
-    "A new student picks a class.",
-    "The form saves their details.",
-    "The coach sees a new sign-up.",
-  ],
-  [
-    "Add prices and quantities.",
-    "Multiply each line and add fees.",
-    "Share the itemised bill.",
-  ],
-];
 const services = [
   "Websites",
   "AI Automation",
@@ -448,64 +393,30 @@ export function landing(s: Site, url: string, key: string, guides: unknown) {
         <div class="grid">${compare(url)}</div>
       </div>
     </section>
-    <section id="library">
+    <section id="guides">
+      <span id="library" aria-hidden="true"></span>
       <div class="wrap">
-        ${tag("03", "Automation library")}
-        <h2>Find a task to <em>automate.</em></h2>
-        <div class="pills" id="filters">
-          ${["All", "Real estate", "Restaurant", "Clothing", "Gym", "Software", "Websites"].map((a, k) => html`<button data-filter="${a}" aria-pressed="${String(k === 0)}">${a} <small>${recipes.filter((r) => !k || r[1] === a).length}</small></button>`)}
-        </div>
-        <div class="grid" id="cards">
-          ${recipes.map(
-            ([slug, cat, name, , , , , , , prompt], k) =>
-              html`<article class="card lib" data-cat="${cat}">
-                <a
-                  class="libArt"
-                  href="/journal/${slug}"
-                  aria-label="Open ${name} guide"
-                >
-                  <img
-                    src="/art/${slug}.webp"
-                    width="504"
-                    height="332"
-                    loading="lazy"
-                    alt=""
-                  />
-                  <small class="chip">${cat}</small>
-                  <span class="ticket"
-                    >${i(nodeIcons[k][2], 17)} ${samples[k][2]}</span
-                  >
-                </a>
-                <div class="pad">
-                  <h3>${name}</h3>
-                  <dl>
-                    <dt>You give</dt>
-                    <dd>${samples[k][0]}</dd>
-                    <dt>You get</dt>
-                    <dd>${samples[k][1]}</dd>
-                  </dl>
-                  ${flow(k)}
-                  <div class="actions">
-                    <a class="btn" href="/journal/${slug}"
-                      >Open the guide ${i("ArrowUpRight", 16)}</a
-                    >${copy(prompt)}
-                  </div>
-                </div>
-              </article>`,
-          )}
+        ${tag("03", "Guides")}
+        <h2>Learn by <em>building.</em></h2>
+        ${guides}
+        <div class="actions">
+          <a class="btn" href="/journal">All guides →</a
+          ><a class="btn light" href="/resources"
+            >See the prompts ${i("ArrowUpRight")}</a
+          >
         </div>
       </div>
     </section>
     <section id="workflows">
       <div class="wrap">
-        ${tag("04", "Live workflows")}
+        ${tag("04", "Workflow demos")}
         <h2>See how it <em>works.</em></h2>
         <div class="pills" role="tablist" aria-label="Business workflows">
           ${workflows.map(([n], k) => html`<button role="tab" id="tab${k}" aria-controls="wf${k}" aria-selected="${String(!k)}">${n}</button>`)}
         </div>
         <div aria-live="polite">
           ${workflows.map(
-            ([, n, b, a], k) =>
+            ([, b, a], k) =>
               html`<div
                 class="card"
                 id="wf${k}"
@@ -513,17 +424,14 @@ export function landing(s: Site, url: string, key: string, guides: unknown) {
                 aria-labelledby="tab${k}"
                 ${k ? "hidden" : ""}
               >
-                ${flow(n)}
-                <ol class="walk">
-                  ${steps[k].map((text, idx) => html`<li><b>0${idx + 1}</b>${text}</li>`)}
-                </ol>
+                ${flow(k)}
                 <div class="split">
                   <div>
-                    <b>Before: manual</b>
+                    <b>Before</b>
                     <p>${b}</p>
                   </div>
                   <div>
-                    <b>After: automatic</b>
+                    <b>After</b>
                     <p>${a}</p>
                   </div>
                 </div>
@@ -561,10 +469,19 @@ export function landing(s: Site, url: string, key: string, guides: unknown) {
         </div>
       </div>
     </section>
+    <section id="faq">
+      <div class="wrap duo">
+        <div>
+          ${tag("06", "FAQ")}
+          <h2>Good <em>questions.</em></h2>
+        </div>
+        <div>${questions.map(([q, a]) => faq(q, a))}</div>
+      </div>
+    </section>
     <section class="yellow" id="about">
       <div class="wrap duo">
         <div>
-          ${tag("06", "About")}
+          ${tag("07", "About")}
           <h2>Hi, I'm <em>${s.owner}.</em></h2>
           <b>${s.owner} | ${s.role}.</b>
           <p>
@@ -590,32 +507,10 @@ export function landing(s: Site, url: string, key: string, guides: unknown) {
         </figure>
       </div>
     </section>
-    <section id="guides">
-      <div class="wrap">
-        ${tag("07", "Free guides")}
-        <h2>Learn by <em>building.</em></h2>
-        ${guides}
-        <div class="actions">
-          <a class="btn" href="/journal">All guides →</a
-          ><a class="btn light" href="/resources"
-            >See the prompts ${i("ArrowUpRight")}</a
-          >
-        </div>
-      </div>
-    </section>
-    <section id="faq">
-      <div class="wrap duo">
-        <div>
-          ${tag("08", "FAQ")}
-          <h2>Good <em>questions.</em></h2>
-        </div>
-        <div>${questions.map(([q, a]) => faq(q, a))}</div>
-      </div>
-    </section>
     <section id="contact">
       <div class="wrap duo">
         <div>
-          ${tag("09", "Contact")}
+          ${tag("08", "Contact")}
           <h2>Let's <em>turn it on.</em></h2>
           <p>Tell me what takes up your time. We’ll start there.</p>
           ${talk(s)}

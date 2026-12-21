@@ -18,39 +18,6 @@ if (lang) {
     location.replace(url.href);
   } else localStorage.setItem("language", lang.value);
 }
-const input = $<HTMLInputElement>("#search");
-if (input) {
-  const pills = all("#categories button"),
-    rows = all(".journalRow");
-  let cat = "All";
-  function search() {
-    let count = 0;
-    for (const r of rows) {
-      r.hidden =
-        !(
-          cat === "All" ||
-          cat === r.dataset.category ||
-          cat === r.dataset.level
-        ) ||
-        !r
-          .textContent!.toLowerCase()
-          .includes(input.value.trim().toLowerCase());
-      if (!r.hidden) count++;
-    }
-    $("#end").textContent = count
-      ? "End of guides"
-      : "No guides match this search.";
-  }
-  input.oninput = search;
-  pills.forEach(
-    (p) =>
-      (p.onclick = () => {
-        cat = p.innerText;
-        pills.forEach((b) => b.setAttribute("aria-pressed", String(b === p)));
-        search();
-      }),
-  );
-}
 const prose = $(".prose");
 if (prose) {
   const progress = () =>

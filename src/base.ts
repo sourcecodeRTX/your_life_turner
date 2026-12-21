@@ -92,3 +92,146 @@ if (document.body.dataset.analytics === "consent") {
     document.body.append(ask);
   }
 }
+
+const filters = all("[data-filter]"),
+  cards = all("#cards .guideCard"),
+  search = $<HTMLInputElement>("#search");
+function filterCards() {
+  const topic = filters.find((b) => b.getAttribute("aria-pressed") === "true")
+    ?.dataset.filter;
+  const query = search?.value.trim().toLowerCase() || "";
+  for (const card of cards) {
+    card.hidden =
+      (topic !== "All" && !JSON.parse(card.dataset.tags!).includes(topic)) ||
+      !card.textContent!.toLowerCase().includes(query);
+  }
+  $("#end").textContent = cards.some((c) => !c.hidden)
+    ? ""
+    : "No guides match this search.";
+}
+if (search) search.oninput = filterCards;
+for (const button of filters)
+  button.onclick = () => {
+    for (const item of filters)
+      item.setAttribute("aria-pressed", String(button === item));
+    filterCards();
+  };
+
+const videos = all<HTMLVideoElement>("video.loop");
+if (videos.length) {
+  const visible = new Set<HTMLVideoElement>();
+  function sync() {
+    for (const v of videos) {
+      if (reduced.matches || document.hidden || !visible.has(v)) {
+        v.pause();
+        if (reduced.matches && v.hasAttribute("src")) {
+          v.removeAttribute("src");
+          v.load();
+        }
+      } else {
+        if (!v.hasAttribute("src")) v.src = v.dataset.src!;
+        v.muted = true;
+        void v.play().catch(() => {});
+      }
+    }
+  }
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        const video = entry.target as HTMLVideoElement;
+        if (entry.isIntersecting && entry.intersectionRatio >= 0.1)
+          visible.add(video);
+        else visible.delete(video);
+      }
+      sync();
+    },
+    { threshold: [0, 0.1] },
+  );
+  videos.forEach((v) => {
+    v.onplay = () => {
+      if (reduced.matches || document.hidden || !visible.has(v)) v.pause();
+    };
+    observer.observe(v);
+  });
+  document.addEventListener("visibilitychange", sync);
+  reduced.addEventListener("change", sync);
+}
+
+function press(e: Event) {
+  if (reduced.matches) return;
+  const el = (e.target as Element).closest<HTMLElement>(
+    "a,button,summary,select,[role=slider],input[type=checkbox]",
+  );
+  el?.animate(
+    [
+      { scale: "1" },
+      { scale: el.matches(".guideCard") ? ".985" : ".95", offset: 0.35 },
+      { scale: "1" },
+    ],
+    { duration: 150, easing: "ease-out" },
+  );
+}
+document.addEventListener("pointerdown", press);
+document.addEventListener("click", (e) => {
+  if (e.detail === 0) press(e);
+  const card = (e.target as Element).closest(".guideCard");
+  if (card && !reduced.matches && !e.ctrlKey && !e.metaKey && !e.shiftKey)
+    card.animate([{ opacity: 1 }, { opacity: 0.6, translate: "0 -4px" }], {
+      duration: 130,
+      easing: "ease-out",
+    });
+});
+reduced.addEventListener("change", () => {
+  if (reduced.matches)
+    for (const animation of document.getAnimations()) animation.cancel();
+});
+
+if ($("#hero")) {
+  let arrival: IntersectionObserver | undefined;
+  function jump(hash: string) {
+    const id = hash === "#library" ? "guides" : hash.slice(1);
+    const section = document.getElementById(id);
+    if (!section?.matches("main>section")) return;
+    if (hash === "#library") history.replaceState(null, "", "#guides");
+    arrival?.disconnect();
+    if (!reduced.matches) {
+      const title = $("h2,h1", section);
+      arrival = new IntersectionObserver(([entry], watcher) => {
+        if (!entry.isIntersecting) return;
+        watcher.disconnect();
+        if (!reduced.matches)
+          title.animate(
+            [
+              { backgroundColor: "#ffdb2977", translate: "0 7px" },
+              { backgroundColor: "transparent", translate: "none" },
+            ],
+            { duration: 340, easing: "ease-out" },
+          );
+      });
+      arrival.observe(title);
+    }
+    section.scrollIntoView({
+      behavior: reduced.matches ? "instant" : "smooth",
+    });
+  }
+  document.addEventListener("click", (e) => {
+    const link = (e.target as Element).closest<HTMLAnchorElement>("a[href]");
+    if (
+      !link ||
+      e.defaultPrevented ||
+      e.metaKey ||
+      e.ctrlKey ||
+      e.shiftKey ||
+      e.altKey ||
+      link.origin !== location.origin ||
+      link.pathname !== "/" ||
+      !document.getElementById(link.hash.slice(1))?.matches("main>section")
+    )
+      return;
+    e.preventDefault();
+    if (location.hash !== link.hash) history.pushState(null, "", link.hash);
+    jump(link.hash);
+  });
+  window.addEventListener("hashchange", () => jump(location.hash));
+  if (location.hash) jump(location.hash);
+}

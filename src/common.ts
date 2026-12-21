@@ -148,16 +148,20 @@ export function i(name: Icon, size = 20) {
   </svg>`;
 }
 export const nav = [
-  "Library",
+  "Home",
+  "Transformation",
+  "Guides",
   "Workflows",
   "Services",
-  "Guides",
-  "About",
   "FAQ",
+  "About",
   "Contact",
 ];
 export const links = () =>
-  nav.map((n) => html`<a href="/#${n.toLowerCase()}">${n}</a>`);
+  nav.map(
+    (n) =>
+      html`<a href="/#${n === "Home" ? "hero" : n.toLowerCase()}">${n}</a>`,
+  );
 export const logo = html`<a
   class="logo"
   aria-label="Your Life Turner home"

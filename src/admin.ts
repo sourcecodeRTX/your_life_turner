@@ -1,3 +1,12 @@
+import { compose } from "./composer";
+import {
+  downloadUrl,
+  videoKey,
+  pdfKey,
+  posterKey,
+  VIDEO_LIMIT,
+  PDF_LIMIT,
+} from "./media";
 import { $, all } from "./base";
 import {
   languages,
@@ -22,7 +31,7 @@ type Dashboard = {
 let db: Dashboard,
   stats: Row[] = [],
   range = 30,
-  active = "Overview",
+  active = "Posts",
   timer: number,
   leave: (() => Promise<boolean>) | null = null;
 const esc = (v: unknown = "") =>
@@ -48,8 +57,8 @@ const status = (p: Post) =>
       : p.publish > Date.now()
         ? "Scheduled"
         : "Published";
-const pages = ["Overview", "Posts", "Enquiries", "Media", "Settings", "Audit"];
-const langs = Object.keys(languages);
+const pages = ["Posts", "New post", "Media", "Enquiries", "Settings"];
+
 function say(msg: string) {
   notice.textContent = msg;
 }
@@ -72,7 +81,7 @@ async function request(path: string, data?: unknown): Promise<any> {
     login();
     throw Error("Sign in again.");
   }
-  if (res.ok) resetIdleTimer();
+  if (res.ok && path.startsWith("admin/")) resetIdleTimer();
   if (!res.ok) throw Error(value.error || "Request failed. Please retry.");
   return value;
 }
@@ -82,6 +91,8 @@ window.onunhandledrejection = (e) => {
   say(e.reason?.message || "Unable to complete this action.");
 };
 function login() {
+  disposeEditor?.();
+  clearTimeout(timer);
   leave = null;
   out.hidden = true;
   root.innerHTML = `<form class="card pad login"><h1>Owner sign in</h1><label>Email<input autocomplete="username" type="email" name="email" required></label><label>Password<input type="password" autocomplete="current-password" name="password" required></label><label>Authenticator code<input inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" name="code" required></label><button class="btn">Sign in</button></form>`;
@@ -89,7 +100,7 @@ function login() {
   f.onsubmit = async (e) => {
     e.preventDefault();
     await request("login", Object.fromEntries(new FormData(f)));
-    await show("Overview");
+    await show("Posts");
   };
 }
 out.onclick = async () => {
@@ -97,6 +108,7 @@ out.onclick = async () => {
   await api("logout", {});
   location.reload();
 };
+let disposeEditor: (() => void) | undefined;
 let navigation = 0;
 let idleTimer: number;
 function resetIdleTimer() {
@@ -119,9 +131,28 @@ async function show(name: string) {
   if (requestId !== navigation) return;
   [db, stats] = result;
   out.hidden = false;
-  root.innerHTML = `<div class="pills">${pages.map((v) => `<button aria-pressed="${v === name}">${v}</button>`).join("")}</div>${db.missing.length ? '<p class="warning">Missing configuration · ' + esc(db.missing.join(", ")) + "</p>" : ""}<div id="panel"><h1>${name}</h1><div id="view"></div></div>`;
-  all(".pills button").forEach((b) => (b.onclick = () => show(b.innerText)));
-  [overview, posts, inbox, media, settings, audit][pages.indexOf(name)]();
+  root.innerHTML = `<nav class="dashboardNav" aria-label="Dashboard">${pages.map((v) => `<button aria-pressed="${name === v}">${v}</button>`).join("")}</nav>
+  <div id="panel"><h1>${esc(name)}</h1><div id="view"></div></div>`;
+  all(".dashboardNav button").forEach(
+    (b) => (b.onclick = () => show(b.innerText)),
+  );
+  if (name === "Settings" && db.missing.length)
+    $("#panel").insertAdjacentHTML(
+      "afterbegin",
+      '<p class="warning">Missing configuration · ' +
+        esc(db.missing.join(", ")) +
+        "</p>",
+    );
+  const routes: Record<string, () => void> = {
+    Posts: posts,
+    "New post": () => editor(),
+    Media: media,
+    Enquiries: inbox,
+    Settings: settings,
+    Overview: overview,
+    Audit: audit,
+  };
+  routes[name]();
 }
 const sum = (rows: Row[], key: string) =>
   rows.reduce((a, v) => a + Number(v[key]), 0);
@@ -180,7 +211,7 @@ function overview() {
 }
 function posts() {
   $("#view").innerHTML =
-    `<div class="controls"><input placeholder="Search posts" id="find"><select aria-label="Filter by status" id="filter">${options(["All", "Published", "Scheduled", "Draft", "Trash"])}</select><select aria-label="Sort" id="sort">${options(["Newest", "Title", "Views", "Completion", "Status"])}</select>${btn("new", "New guide", false)}</div><div class="actions">${["Publish", "Draft", "Trash", "Restore"].map((a) => btn(a, a + " selected")).join("")}</div><p>Last ${range} days · Times in IST · Language order EN / Hinglish / हिन्दी</p><div id="rows"></div><dialog id="tools"></dialog>`;
+    `<div class="controls"><input placeholder="Search posts" id="find"><select aria-label="Filter by status" id="filter">${options(["All", "Published", "Scheduled", "Draft", "Trash"])}</select><select aria-label="Sort" id="sort">${options(["Newest", "Title", "Views", "Completion", "Status"])}</select>${btn("metrics", "Overview")}</div><div id="bulk" class="actions" hidden>${["Publish", "Draft", "Trash", "Restore"].map((a) => btn(a, a + " selected")).join("")}</div><div id="rows"></div><dialog id="tools"></dialog>`;
   const input = $<HTMLInputElement>("#find"),
     filter = $<HTMLSelectElement>("#filter"),
     sort = $<HTMLSelectElement>("#sort");
@@ -206,8 +237,23 @@ function posts() {
               ? status(a).localeCompare(status(b))
               : b.updated - a.updated,
     );
+    $("#bulk").hidden = true;
     $("#rows").innerHTML =
-      `<table><thead><tr>${["Select", "Title", "Status", "Languages", "Publish date", "Views", "Completion", "Actions"].map((v) => "<th>" + v + "</th>").join("")}</tr></thead><tbody>${filtered.map((p) => `<tr><td><input type="checkbox" aria-label="Select ${esc(p.slug)}" value="${p.id}"></td><td>${esc(p.translations.en.title) || "Untitled"}<br><small>${esc(p.slug)}</small></td><td>${status(p)}</td><td>${langs.map((l) => '<span title="' + l + " " + esc(p.translations[l]?.status || "Missing") + '">' + (p.translations[l]?.status === "Ready" ? "●" : "○") + "</span>").join(" ")}</td><td>${date(p.publish)}</td><td>${metrics(p)[0]}</td><td>${metrics(p)[3]}</td><td>${p.trash ? btn("r" + p.id, "Restore") + btn("d" + p.id, "Delete forever") : btn("e" + p.id, "Edit") + btn("t" + p.id, "Share & stats")}</td></tr>`).join("")}</tbody></table>`;
+      filtered
+        .map(
+          (p) => `<div class="postRow">
+      <input type="checkbox" aria-label="Select ${esc(p.slug)}" value="${p.id}">
+      <div>${p.trash ? esc(p.translations.en.title) : `<button id="e${p.id}">${esc(p.translations.en.title) || "Untitled"}</button>`}
+      <small>${esc(p.category)} · ${date(p.publish || p.updated)} IST · ${Object.keys(
+        p.translations,
+      )
+        .map((l) => esc(l))
+        .join(" / ")}</small></div>
+      <span class="postStatus">${status(p)}</span>
+      ${p.trash ? btn("r" + p.id, "Restore") + btn("d" + p.id, "Delete forever") : btn("t" + p.id, "Share & stats")}
+      </div>`,
+        )
+        .join("") || "<p>No posts found.</p>";
     filtered.forEach((p) => {
       if (p.trash) {
         $("#r" + p.id).onclick = async () => {
@@ -231,7 +277,8 @@ function posts() {
   }
   input.oninput = filter.onchange = sort.onchange = list;
   list();
-  $("#new").onclick = () => editor();
+  $("#metrics").onclick = () => show("Overview");
+  $("#rows").onchange = () => ($("#bulk").hidden = !$("#rows input:checked"));
   for (const a of ["Publish", "Draft", "Trash", "Restore"])
     $("#" + a).onclick = async () => {
       const selected = all<HTMLInputElement>("#rows input:checked")
@@ -274,13 +321,14 @@ function tools(p: Post) {
   modal.showModal();
 }
 function editor(original?: Post) {
+  window.scrollTo({ top: 0, behavior: "instant" });
   const empty = () => ({
     title: "",
     excerpt: "",
     status: "Draft",
     blocks: [] as Block[],
   });
-  let post: Post = original
+  const post: Post = original
     ? structuredClone(original)
     : {
         id: 0,
@@ -294,30 +342,27 @@ function editor(original?: Post) {
       };
   let lang = "en",
     dirty = false,
-    busy = false,
-    schedule = "",
-    undo: string[] = [],
-    redo: string[] = [];
-  const update = () => {
+    customSlug = !!original && !post.slug.startsWith("draft-"),
+    writer: ReturnType<typeof compose> | undefined;
+  let target = status(post),
+    schedule =
+      target === "Scheduled"
+        ? new Date(post.publish! + 19800000).toISOString().slice(0, 16)
+        : "";
+  let pending: Promise<boolean> | undefined;
+  function changed() {
     dirty = true;
     clearTimeout(timer);
     $("#saving").textContent = "Unsaved changes";
-    timer = window.setTimeout(() => save(), 1400);
-  };
-  function remember() {
-    undo.push(JSON.stringify(post));
-    if (undo.length > 75) undo.shift();
-    redo = [];
+    if (target === "Draft" && !post.publish)
+      timer = window.setTimeout(() => save(false), 1500);
   }
-  async function save(action = "save") {
-    if (busy) {
-      say("Saving. Please wait.");
-      return false;
-    }
-    if (!dirty && action === "save") return true;
-    clearTimeout(timer);
+  async function persist(explicit: boolean) {
+    const publishing = explicit && target !== "Draft";
+    const when =
+      target === "Scheduled" ? Date.parse(schedule + "+05:30") : null;
     if (
-      action === "publish" &&
+      publishing &&
       (!post.translations.en.title.trim() ||
         !post.slug ||
         post.slug.startsWith("draft-"))
@@ -325,183 +370,217 @@ function editor(original?: Post) {
       say("Enter an English title and slug.");
       return false;
     }
-    busy = true;
+    if (publishing && target === "Scheduled" && (!when || when <= Date.now())) {
+      say("Choose a future date and time in IST.");
+      return false;
+    }
+    const saving = $("#saving");
+    saving.textContent = "Saving…";
     dirty = false;
     say("");
-    $("#saving").textContent = "Saving…";
     try {
       const result = await api("post", {
-        post: {
-          ...post,
-          publish: schedule ? Date.parse(schedule + "+05:30") : null,
-        },
-        action,
+        post: { ...post, publish: when },
+        action: publishing ? "publish" : "draft",
       });
-      Object.assign(post, result);
-      $("#saving").textContent = dirty
+      post.id = result.id;
+      post.updated = result.updated;
+      post.publish = result.publish;
+      if (!dirty) post.slug = result.slug;
+      if (result.publish) customSlug = true;
+      saving.textContent = dirty
         ? "Unsaved changes"
         : "Saved · " + status(post);
-      if (action !== "save") say(status(post));
       return !dirty;
-    } catch (e) {
+    } catch (error) {
       dirty = true;
-      say((e as Error).message);
-      $("#saving").textContent = "Save failed";
+      saving.textContent = "Save failed";
+      say((error as Error).message);
       return false;
-    } finally {
-      busy = false;
-      if (dirty && $("#saving").textContent !== "Save failed") update();
     }
   }
-  leave = () => save();
+  async function save(explicit: boolean) {
+    while (pending) await pending;
+    clearTimeout(timer);
+    if (!explicit && (!dirty || post.publish || target !== "Draft"))
+      return !dirty;
+    pending = persist(explicit);
+    const ok = await pending;
+    pending = undefined;
+    return ok;
+  }
+  const warn = (e: BeforeUnloadEvent) => {
+    if (dirty || pending) e.preventDefault();
+  };
+  window.addEventListener("beforeunload", warn);
+  disposeEditor = () => {
+    window.removeEventListener("beforeunload", warn);
+    writer?.destroy();
+    disposeEditor = undefined;
+  };
+  leave = async () => {
+    if (!(await save(false)) && !confirm("Discard unsaved changes?"))
+      return false;
+    disposeEditor?.();
+    return true;
+  };
   function render() {
-    const t = post.translations[lang] || empty(),
-      b = t.blocks;
-    const input = (id: string, label: string, v: string, area = false) =>
-      `<label>${label}${area ? `<textarea id="${id}">${esc(v)}</textarea>` : `<input id="${id}" value="${esc(v)}">`}</label>`;
-    $("#panel").innerHTML =
-      `<h1>Guide editor</h1><div class="actions">${btn("undo", "Undo")}${btn("redo", "Redo")}${btn("desktop", "Desktop preview")}${btn("mobile", "Mobile preview")}<b id="saving">${dirty ? "Unsaved changes" : status(post)}</b></div>
- <div class="controls">${input("slug", "Slug", post.slug.startsWith("draft-") ? "" : post.slug)}<label>Category<select id="category">${options(categories, post.category)}</select></label>${input("level", "Level", post.level)}</div>
- <div class="actions">${Object.entries(languages)
-   .map(([l, v]) =>
-     btn(
-       "l" + l,
-       v + " · " + (post.translations[l]?.status || "Missing"),
-       l !== lang,
-     ),
-   )
-   .join(
-     "",
-   )}${lang === "en" ? "" : btn("duplicate", "Copy English to " + (lang === "hi" ? "Hindi" : "Hinglish")) + '<select id="state" aria-label="Translation status">' + options(["Draft", "Ready"], t.status) + "</select>"}</div>
- ${input("title", "Title", t.title)}${input("excerpt", "What you will build", t.excerpt, true)}
- ${b.map((v, k) => `<div class="block"><div class="actions"><strong>${k + 1} · ${esc(v.type)}</strong>${btn("up" + k, "↑")}${btn("down" + k, "↓")}${btn("remove" + k, "Remove")}</div>${v.type !== "divider" ? input("text" + k, v.type === "reel" ? "Reel URL" : v.type === "checklist" ? "One item per line" : v.type === "image" || v.type === "cover" ? "Caption" : "Text", v.text, true) : ""}${["step", "callout", "faq"].includes(v.type) ? input("detail" + k, "Details", v.detail || "", true) : ""}${["cover", "step", "image"].includes(v.type) ? `<label>Image<select id="image${k}"><option value="">No image</option>${v.image?.startsWith("/examples/") ? '<option selected value="' + esc(v.image) + '">Worked example</option>' : ""}${db.media.map((m) => `<option value="/media/${m.id}" ${v.image === "/media/" + m.id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select></label>${input("alt" + k, "Alternative text", v.alt || "")}` : ""}</div>`).join("")}
- <div class="controls"><select aria-label="Block type" id="block">${options(["heading", "paragraph", "cover", "image", "step", "prompt", "callout", "checklist", "reel", "divider", "faq", "cta"])}</select>${btn("add", "Add block")}</div>
- <p id="warnings"></p><label>Schedule in IST (leave empty to publish now)<input type="datetime-local" id="when" value="${schedule}"></label><div class="actions">${btn("draft", "Save as draft")}${btn("publish", "Publish / schedule", false)}</div>
- <dialog id="preview">${btn("close", "Close")}<iframe title="Guide preview" sandbox="allow-same-origin"></iframe></dialog>`;
-    function warnings() {
-      $("#warnings").textContent = [
-        !t.title && "Missing title",
-        !post.slug && "Missing slug",
-        !t.excerpt && "Add an introduction",
-        !b.some((v) => v.type === "step") && "No steps",
-        b.some((v) => v.type === "step" && !v.image) && "Step image missing",
-        !b.some((v) => v.type === "reel") && "No reel link",
+    writer?.destroy();
+    const t = post.translations[lang] || empty();
+    const update = () => {
+      post.translations[lang] = t;
+      changed();
+    };
+    $("#panel").innerHTML = `<div class="composer">
+      <div class="composeBar">
+        <select aria-label="Language" id="locale">${Object.entries(languages)
+          .map(
+            ([l, name]) =>
+              `<option value="${l}" ${l === lang ? "selected" : ""}>${name}</option>`,
+          )
+          .join("")}</select>
+        <span id="saving" role="status">${dirty ? "Unsaved changes" : status(post)}</span>
+        ${btn("previewPost", "Preview")}${btn("publish", "Save", false)}
+      </div>
+      <textarea rows="1" id="title" aria-label="Title" placeholder="Post title">${esc(t.title)}</textarea>
+      <div class="controls">
+      <label>URL slug<input id="slug" value="${post.slug.startsWith("draft-") ? "" : esc(post.slug)}" placeholder="post-title"></label>
+      <label>Category<select id="category">${options(categories, post.category)}</select></label>
+      <label>Status<select id="status">${options(["Draft", "Published", "Scheduled"], target)}</select></label>
+      <label id="dateField">Publish at (IST)<input type="datetime-local" id="when" value="${esc(schedule)}"></label>
+      </div>
+      ${lang === "en" ? "" : `<div class="actions">${btn("duplicate", "Copy English")}<select id="state" aria-label="Translation status">${options(["Draft", "Ready"], t.status)}</select></div>`}
+      <details><summary>Summary &amp; level</summary><label>Introduction<textarea id="excerpt">${esc(t.excerpt)}</textarea></label><label>Level<input id="level" value="${esc(post.level)}"></label></details>
+      <div class="toolbar" role="toolbar" aria-label="Formatting">
+      ${[
+        ["undo", "Undo", "↶"],
+        ["redo", "Redo", "↷"],
+        ["bold", "Bold", "B"],
+        ["italic", "Italic", "I"],
+        ["heading", "Heading"],
+        ["bullet", "Bullet list", "• List"],
+        ["link", "Link"],
+        ["image", "Insert image", "Image"],
+        ["download", "Attach downloadable guide / PDF", "Guide / PDF"],
+        ["video", "Insert short video reel", "Reel"],
       ]
-        .filter(Boolean)
-        .join(" · ");
-    }
-    warnings();
-    const bind = (id: string, callback: (v: string) => void) => {
-      const el = $<HTMLInputElement>("#" + id);
+        .map(
+          ([id, label, short]) =>
+            `<button id="${id}" aria-label="${label}" title="${label}">${short || label}</button>`,
+        )
+        .join("")}
+      <select id="extra" aria-label="More tools"><option value="">More</option>${options(["step", "prompt", "checklist", "callout", "faq", "divider", "cta", "cover"])}</select>
+      </div><div id="canvas"></div>
+      <dialog id="pick"></dialog>
+      <dialog id="preview">${btn("desktop", "Desktop")}${btn("mobile", "Mobile")}${btn("close", "Close")}<iframe title="Guide preview" sandbox="allow-same-origin"></iframe></dialog>
+    </div>`;
+    const input = (id: string) => $<HTMLInputElement>("#" + id);
+    const bind = (id: string, fn: (v: string) => void) => {
+      const el = input(id);
       if (el)
         el.oninput = () => {
-          remember();
-          post.translations[lang] = t;
-          callback(el.value);
+          fn(el.value);
           update();
-          warnings();
         };
     };
-    bind(
-      "slug",
-      (v) => (post.slug = v.toLowerCase().replace(/[^a-z0-9-]/g, "-")),
-    );
+    const slugify = (v: string) =>
+      v
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "");
+    bind("title", (v) => {
+      t.title = v;
+      if (lang === "en" && !customSlug)
+        post.slug = input("slug").value = slugify(v);
+    });
+    bind("slug", (v) => {
+      customSlug = !!v;
+      post.slug = input("slug").value = v
+        .toLowerCase()
+        .replace(/[^a-z0-9-]/g, "-");
+    });
     bind("category", (v) => (post.category = v));
     bind("level", (v) => (post.level = v));
-    bind("state", (v) => (t.status = v));
-    bind("title", (v) => (t.title = v));
     bind("excerpt", (v) => (t.excerpt = v));
-    $("#when").oninput = () => (schedule = $<HTMLInputElement>("#when").value);
-    langs.forEach(
-      (l) =>
-        ($("#l" + l).onclick = () => {
-          lang = l;
-          render();
-        }),
-    );
+    bind("when", (v) => (schedule = v));
+    bind("state", (v) => (t.status = v));
+    const refresh = () => {
+      $("#dateField").hidden = target !== "Scheduled";
+      $("#publish").textContent =
+        target === "Draft"
+          ? "Save draft"
+          : target === "Scheduled"
+            ? "Schedule"
+            : status(post) === "Published"
+              ? "Update"
+              : "Publish";
+    };
+    refresh();
+    bind("status", (v) => {
+      target = v;
+      refresh();
+    });
+    $("#publish").onclick = async () => {
+      if (await save(true)) refresh();
+    };
+    $("#locale").onchange = () => {
+      lang = input("locale").value;
+      render();
+    };
     if (lang !== "en")
       $("#duplicate").onclick = () => {
-        if (t.title && !confirm("Replace this translation?")) return;
-        remember();
+        if (
+          (t.title || t.blocks.length) &&
+          !confirm("Replace this translation?")
+        )
+          return;
         post.translations[lang] = {
           ...structuredClone(post.translations.en),
           status: "Draft",
         };
-        update();
+        changed();
         render();
       };
-    function change(fn: () => void) {
-      remember();
-      post.translations[lang] = t;
-      fn();
-      update();
-      render();
-    }
-    b.forEach((v, k) => {
-      for (const field of ["text", "detail", "alt", "image"] as const)
-        bind(field + k, (value) => {
-          v[field] = value;
-          if (field === "image") {
-            v.alt = db.media.find((m) => "/media/" + m.id === value)?.alt || "";
-            $<HTMLInputElement>("#alt" + k).value = v.alt!;
-          }
-        });
-      $("#up" + k).onclick = () => {
-        if (k) change(() => b.splice(k - 1, 0, ...b.splice(k, 1)));
-      };
-      $("#down" + k).onclick = () => {
-        if (k < b.length - 1)
-          change(() => b.splice(k + 1, 0, ...b.splice(k, 1)));
-      };
-      $("#remove" + k).onclick = () => change(() => b.splice(k, 1));
-    });
-    $("#add").onclick = () => {
-      const type = $<HTMLSelectElement>("#block").value;
-      change(() =>
-        b.push({
-          type,
-          text:
-            type === "cta"
-              ? "Want this built for you?"
-              : type === "callout"
-                ? "Good to know"
-                : "",
-        }),
-      );
-      $("#text" + (b.length - 1))?.focus();
+    const preview = $<HTMLDialogElement>("#preview"),
+      frame = $<HTMLIFrameElement>("iframe", preview);
+    $("#previewPost").onclick = async () => {
+      if (!post.translations[lang]) return say("Write this translation first.");
+      frame.width = "1280";
+      frame.srcdoc =
+        '<!doctype html><html lang="' +
+        lang +
+        '"><head><link rel="stylesheet" href="/theme.css"></head><body>' +
+        (await api("preview", { post, lang })) +
+        "</body></html>";
+      preview.showModal();
     };
-    for (const [id, src, dst] of [
-      ["undo", undo, redo],
-      ["redo", redo, undo],
-    ] as const)
-      $("#" + id).onclick = () => {
-        if (!src.length) return;
-        dst.push(JSON.stringify(post));
-        post = {
-          ...JSON.parse(src.pop()!),
-          id: post.id,
-          updated: post.updated,
-          publish: post.publish,
-        };
+    $("#mobile").onclick = () => (frame.width = "390");
+    $("#desktop").onclick = () => (frame.width = "1280");
+    $("#close").onclick = () => preview.close();
+
+    const canvas = (writer = compose(
+      $("#canvas"),
+      t.blocks,
+      (blocks) => {
+        t.blocks = blocks;
         update();
-        render();
-      };
-    $("#publish").onclick = () => save("publish");
-    $("#draft").onclick = () => save("draft");
-    const modal = $<HTMLDialogElement>("#preview");
-    $("#close").onclick = () => modal.close();
-    for (const mode of ["mobile", "desktop"])
-      $("#" + mode).onclick = async () => {
-        const frame = $<HTMLIFrameElement>("iframe");
-        frame.width = mode === "mobile" ? "390" : "1280";
-        frame.srcdoc =
-          '<html lang="' +
-          lang +
-          '"><link rel="stylesheet" href="/theme.css">' +
-          (await api("preview", { post, lang })) +
-          "</html>";
-        modal.showModal();
-      };
+      },
+      (block, pos) => pick(canvas, block, pos),
+    ));
+    for (const [id, command] of Object.entries(canvas.commands))
+      $("#" + id).onclick = command;
+    for (const type of ["image", "download", "video"])
+      $("#" + type).onclick = () =>
+        pick(canvas, {
+          type,
+          text: type === "download" ? "Download guide" : "",
+        });
+    $("#extra").onchange = () => {
+      const type = input("extra").value;
+      input("extra").value = "";
+      if (type === "divider") canvas.insert({ type, text: "" });
+      else if (type) pick(canvas, { type, text: "" });
+    };
   }
   render();
 }
@@ -531,9 +610,16 @@ function inbox() {
       }),
   );
 }
-async function toWebp(bitmap: ImageBitmap, maxWidth: number) {
-  const width = Math.min(maxWidth, bitmap.width),
-    height = Math.max(1, Math.round((width * bitmap.height) / bitmap.width));
+async function toWebp(
+  bitmap: ImageBitmap | HTMLVideoElement,
+  maxWidth: number,
+) {
+  const w =
+    bitmap instanceof HTMLVideoElement ? bitmap.videoWidth : bitmap.width;
+  const h =
+    bitmap instanceof HTMLVideoElement ? bitmap.videoHeight : bitmap.height;
+  const width = Math.min(maxWidth, w),
+    height = Math.max(1, Math.round((width * h) / w));
   if (height > 6000) throw Error("Please crop the image to a shorter height.");
   const canvas = document.createElement("canvas");
   for (const scale of [1, 0.8, 0.64, 0.5]) {
@@ -556,7 +642,174 @@ async function toWebp(bitmap: ImageBitmap, maxWidth: number) {
       if (blob.size <= MAX_MEDIA_BYTES) return blob;
     }
   }
-  throw Error("Image exceeds 250 KB after WebP compression. Choose a smaller image.");
+  throw Error(
+    "Image exceeds 250 KB after WebP compression. Choose a smaller image.",
+  );
+}
+type Kind = "image" | "download" | "video";
+const accept = {
+  image: "image/png,image/jpeg,image/webp",
+  video: "video/mp4,video/webm",
+  download: "application/pdf",
+};
+const kindOf = (id: string): Kind =>
+  videoKey.test(id) ? "video" : pdfKey.test(id) ? "download" : "image";
+async function upload(file: File, alt: string) {
+  const data = new FormData();
+  data.set("alt", alt);
+  data.set("name", file.name);
+  if (file.type === "application/pdf") {
+    if (file.size > PDF_LIMIT) throw Error("Choose a PDF up to 5 MB.");
+    data.set("file", file);
+  } else if (file.type.startsWith("video/")) {
+    if (file.size > VIDEO_LIMIT) throw Error("Choose a reel up to 2.5 MB.");
+    const video = document.createElement("video");
+    const url = URL.createObjectURL(file);
+    try {
+      video.muted = true;
+      video.playsInline = true;
+      await new Promise<void>((resolve, reject) => {
+        const timeout = window.setTimeout(
+          () =>
+            reject(Error("Cannot load the reel. Try a shorter H.264 clip.")),
+          15000,
+        );
+        video.onloadedmetadata = () => {
+          video.currentTime = Number.isFinite(video.duration)
+            ? video.duration * 0.55
+            : 0;
+        };
+        video.onseeked = () => {
+          clearTimeout(timeout);
+          resolve();
+        };
+        video.onerror = () => {
+          clearTimeout(timeout);
+          reject(Error("Cannot read the reel. Try H.264 MP4 with faststart."));
+        };
+        video.src = url;
+      });
+      data.set("-480.webp", await toWebp(video, 480));
+      data.set("file", file);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  } else {
+    if (!alt.trim()) throw Error("Enter alternative text for the image.");
+    const bitmap = await createImageBitmap(file);
+    try {
+      for (const w of [480, 1200])
+        data.set("-" + w + ".webp", await toWebp(bitmap, w));
+    } finally {
+      bitmap.close();
+    }
+  }
+  const item = await api("media", data);
+  db.media.unshift(item);
+  return item;
+}
+function pick(writer: ReturnType<typeof compose>, block: Block, pos?: number) {
+  const modal = $<HTMLDialogElement>("#pick"),
+    b = { ...block },
+    type = b.type;
+  const kind: Kind | undefined = ["image", "cover", "step"].includes(type)
+    ? "image"
+    : type === "download" || type === "video"
+      ? type
+      : undefined;
+  const existing = kind === "image" ? b.image : b.url;
+  const label =
+    kind === "download"
+      ? "Button label"
+      : kind === "video"
+        ? "Reel description"
+        : type === "image" || type === "cover"
+          ? "Caption"
+          : "Text";
+  const items = db.media.filter((m) => kindOf(m.id) === kind);
+  modal.innerHTML = `<form><h3>${pos === undefined ? "Insert" : "Edit"} ${esc(type === "download" ? "guide / PDF" : type === "video" ? "reel" : type)}</h3>
+  ${
+    kind
+      ? `<label>Choose from Media<select name="media"><option value="">Select a file</option>
+    ${existing?.startsWith("/examples/") ? `<option value="${esc(existing)}" selected>Worked example</option>` : ""}
+    ${items.map((m) => `<option value="/media/${esc(m.id)}" ${existing === "/media/" + m.id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select></label>
+    <label>Or upload ${kind === "image" ? "an image" : kind === "download" ? "a PDF (up to 5 MB)" : "H.264 faststart MP4 or WebM (up to 2.5 MB)"}<input type="file" accept="${accept[kind]}"></label>
+    ${kind === "download" ? `<label>Or paste an HTTPS download link<input name="url" type="url" value="${esc(existing?.startsWith("https:") ? existing : "")}"></label>` : ""}
+    ${kind === "image" ? `<label>Alternative text<input name="alt" value="${esc(b.alt)}"></label>` : ""}`
+      : ""
+  }
+  <label>${label}${kind && type !== "step" ? `<input name="text" value="${esc(b.text)}">` : `<textarea name="text">${esc(b.text)}</textarea>`}</label>
+  ${["step", "faq", "callout"].includes(type) ? `<label>Details<textarea name="detail">${esc(b.detail)}</textarea></label>` : ""}
+  <p role="alert"></p><div class="actions"><button class="btn">${pos === undefined ? "Insert" : "Apply"}</button>${btn("cancel", "Cancel")}${pos === undefined ? "" : btn("remove", "Remove")}</div></form>`;
+  const form = $<HTMLFormElement>("form", modal),
+    file = $<HTMLInputElement>("[type=file]", modal),
+    field = (name: string) => $<HTMLInputElement>("[name=" + name + "]", form);
+  $("#cancel").onclick = () => modal.close();
+  if (pos !== undefined)
+    $("#remove").onclick = () => {
+      modal.close();
+      writer.remove(pos);
+    };
+  if (kind) {
+    field("media").onchange = () => {
+      file.value = "";
+      if (field("url")) field("url").value = "";
+      if (field("alt"))
+        field("alt").value =
+          items.find((m) => "/media/" + m.id === field("media").value)?.alt ||
+          b.alt ||
+          "";
+    };
+    file.onchange = () => {
+      field("media").value = "";
+      if (field("url")) field("url").value = "";
+    };
+    if (field("url"))
+      field("url").oninput = () => {
+        field("media").value = "";
+        file.value = "";
+      };
+  }
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const submit = $<HTMLButtonElement>("button", form);
+    submit.disabled = true;
+    try {
+      b.text = field("text").value;
+      if (field("detail")) b.detail = field("detail").value;
+      if (kind) {
+        if (kind === "download" && !b.text.trim())
+          throw Error("Add a button label.");
+        const alt = field("alt")?.value.trim() || "";
+        let src = field("media").value || field("url")?.value.trim() || "";
+        if (file.files?.length) {
+          if (!accept[kind].split(",").includes(file.files[0].type))
+            throw Error("Choose a supported file type.");
+          src = "/media/" + (await upload(file.files[0], alt)).id;
+        }
+        if (type !== "step" && !src)
+          throw Error("Choose a file or upload one.");
+        if (kind === "image") {
+          if (src && !alt) throw Error("Enter alternative text.");
+          b.image = src;
+          b.alt = alt;
+        } else {
+          if (kind === "download" && !downloadUrl(src))
+            throw Error("Use a valid HTTPS link.");
+          b.url = src;
+          if (kind === "video" && !b.text) b.text = "Guide preview";
+        }
+      }
+      if (!modal.open || !form.isConnected) return;
+      modal.close();
+      writer.insert(b, pos);
+    } catch (e) {
+      $("[role=alert]", form).textContent = (e as Error).message;
+    } finally {
+      submit.disabled = false;
+    }
+  };
+  modal.showModal();
 }
 function media() {
   const used = (id: string) =>
@@ -564,48 +817,52 @@ function media() {
       .filter((p) => JSON.stringify(p.translations).includes(id))
       .map((p) => p.translations.en.title);
   $("#view").innerHTML =
-    `<form class="controls"><label>Image (saved as WebP &lt; 250 KB)<input type="file" accept="image/png,image/jpeg,image/webp" required></label><label>Alternative text<input name="alt" required></label><button class="btn">Upload image</button></form><div class="grid">${db.media.map((m) => `<article class="card pad"><img width="100%" src="/media/${m.id}-480.webp" alt="${esc(m.alt)}"><b>${esc(m.name)}</b><p>${esc(m.alt)}</p><p>Used in ${esc(used(m.id).join(", ") || "no posts")}</p>${btn("delete" + m.id, "Delete")}</article>`).join("")}</div>`;
-  const f = $<HTMLFormElement>("form");
-  f.onsubmit = async (e) => {
+    `<form class="controls"><label>Image, PDF or reel<input type="file" accept="${Object.values(accept).join(",")}" required></label><label>Alternative text for images<input name="alt"></label><button class="btn">Upload</button></form>
+  <p>WebP images up to 250 KB per size · PDF up to 5 MB · H.264 faststart MP4 or WebM up to 2.5 MB</p>
+  <div class="grid">${db.media
+    .map(
+      (m) => `<article class="card pad">
+    ${kindOf(m.id) === "download" ? "" : `<img class="mediaThumb" src="/media/${esc(kindOf(m.id) === "video" ? posterKey(m.id) : m.id + "-480.webp")}" alt="${esc(m.alt)}">`}
+    <a href="/media/${esc(m.id + (kindOf(m.id) === "image" ? "-1200.webp" : ""))}" target="_blank" rel="noopener"><strong>${esc(m.name)}</strong> ↗</a>
+    <p>Used in ${esc(used(m.id).join(", ") || "no posts")}</p>${btn("delete" + m.id, "Delete")}</article>`,
+    )
+    .join("")}</div>`;
+  const form = $<HTMLFormElement>("form");
+  form.onsubmit = async (e) => {
     e.preventDefault();
-    const file = $<HTMLInputElement>("[type=file]").files![0],
-      form = new FormData(f);
-    form.set("name", file.name);
-    const bitmap = await createImageBitmap(file);
+    const submit = $<HTMLButtonElement>("button", form);
+    submit.disabled = true;
     try {
-      for (const w of [480, 1200])
-        form.set("-" + w + ".webp", await toWebp(bitmap, w));
+      await upload(
+        $<HTMLInputElement>("[type=file]").files![0],
+        $<HTMLInputElement>("[name=alt]").value,
+      );
+      if (active === "Media") await show(active);
     } finally {
-      bitmap.close();
+      submit.disabled = false;
     }
-    await api("media", form);
-    if (active === "Media") await show(active);
   };
-  db.media.forEach(
-    (m) =>
-      ($("#delete" + m.id).onclick = async () => {
-        if (
-          confirm(
-            (used(m.id).length
-              ? "This image is in use. Deleting it will break these guides: " +
-                used(m.id).join(", ")
-              : "Delete image") + "?",
-          )
-        ) {
-          await api("remove", { id: m.id, force: true });
-          await show(active);
-        }
-      }),
-  );
+  for (const m of db.media)
+    document.getElementById("delete" + m.id)!.onclick = async () => {
+      if (used(m.id).length)
+        return say("Remove this file from all guides first, including trash.");
+      if (confirm("Delete " + m.name + "?")) {
+        await api("remove", { id: m.id });
+        await show(active);
+      }
+    };
 }
 function settings() {
-  $("#view").innerHTML = `<form class="card pad">${Object.entries(db.settings)
-    .filter(([k]) => !["name", "owner", "role"].includes(k))
-    .map(
-      ([k, v]) =>
-        `<label>${esc(k === "analytics" ? "Analytics (consent asks readers first)" : k === "whatsapp" ? "WhatsApp with country code, digits only" : k)}${k === "analytics" ? '<select name="analytics">' + options(["off", "consent"], v) + "</select>" : '<input name="' + k + '" value="' + esc(v) + '">'}</label>`,
-    )
-    .join("")}<button class="btn">Save settings</button></form>`;
+  $("#view").innerHTML =
+    btn("audit", "Audit history") +
+    `<form class="card pad">${Object.entries(db.settings)
+      .filter(([k]) => !["name", "owner", "role"].includes(k))
+      .map(
+        ([k, v]) =>
+          `<label>${esc(k === "analytics" ? "Analytics (consent asks readers first)" : k === "whatsapp" ? "WhatsApp with country code, digits only" : k)}${k === "analytics" ? '<select name="analytics">' + options(["off", "consent"], v) + "</select>" : '<input name="' + k + '" value="' + esc(v) + '">'}</label>`,
+      )
+      .join("")}<button class="btn">Save settings</button></form>`;
+  $("#audit").onclick = () => show("Audit");
   const f = $<HTMLFormElement>("form");
   f.onsubmit = async (e) => {
     e.preventDefault();
@@ -622,9 +879,9 @@ function audit() {
       )
       .join("") || "<p>No actions recorded.</p>";
 }
-request("session")
+request("admin/session")
   .then((v) => {
-    if (v.signed) return show("Overview");
+    if (v.signed) return show("Posts");
     login();
     say(v.warning || "");
   })

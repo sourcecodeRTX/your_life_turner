@@ -1,7 +1,7 @@
 import { html } from "hono/html";
 import { i, copy, faq, talk } from "./common";
 import {
-  categories,
+  type Run,
   groups,
   languages,
   recipes,
@@ -10,14 +10,21 @@ import {
   type Translation,
 } from "./data";
 import type { Site } from "../site.config";
-import { safe } from "./db";
+import { downloadUrl, https, posterKey, videoUrl } from "./media";
 export const langSelect = (lang: string) =>
   html`<select id="language" aria-label="Language">
     ${Object.entries(languages).map(([v, l]) => html`<option value="${v}" ${v === lang ? "selected" : ""}>${l}</option>`)}
   </select>`;
 const time = (t: Translation) =>
-  Math.max(1, Math.ceil(JSON.stringify(t.blocks).split(/\s+/).length / 180)) +
-  " min read";
+  Math.max(
+    1,
+    Math.ceil(
+      t.blocks
+        .map((b) => [b.text, b.detail].join(" "))
+        .join(" ")
+        .split(/\s+/).length / 180,
+    ),
+  ) + " min read";
 const date = (p: Post) =>
   new Date(p.publish || Date.now()).toLocaleDateString("en-GB", {
     timeZone: "Asia/Kolkata",
@@ -27,50 +34,102 @@ const date = (p: Post) =>
   });
 const path = (p: Post, l: string) =>
   "/journal/" + p.slug + (l === "en" ? "" : "?lang=" + l);
+function clip(p: Post, t: Translation) {
+  const video = t.blocks.find((b) => b.type === "video" && videoUrl(b.url));
+  if (video) return video.url!;
+  return ["table", "visit", "bill"].includes(p.slug)
+    ? "/reels/" + p.slug + ".mp4"
+    : "";
+}
+function loop(src: string, label: string) {
+  const poster = src.startsWith("/reels/")
+    ? src.replace(".mp4", ".webp")
+    : posterKey(src);
+  return html`<video
+    class="loop"
+    aria-label="${label}"
+    autoplay
+    muted
+    loop
+    playsinline
+    preload="metadata"
+    disablepictureinpicture
+    poster="${poster}"
+    data-src="${src}"
+  ></video>`;
+}
 function thumbnail(p: Post, t: Translation) {
-  const upload = t.blocks.find((b) => b.type === "cover" && b.image);
-  const art = ["table", "visit", "bill"].includes(p.slug)
-    ? p.slug + "-guide"
-    : p.slug;
+  const video = clip(p, t);
+  if (video) return loop(video, t.title);
+  const upload =
+    t.blocks.find((b) => b.type === "cover" && b.image) ||
+    t.blocks.find((b) => b.type === "image" && b.image);
   const src = upload?.image
     ? upload.image + "-480.webp"
     : recipes.some((r) => r[0] === p.slug)
-      ? "/art/" + art + ".webp"
-      : null;
-  return src
-    ? html`<img
-        class="guideArt"
-        width="760"
-        height="500"
-        loading="lazy"
-        src="${src}"
-        alt="${upload?.alt || ""}"
-      />`
-    : "";
+      ? "/art/" + p.slug + ".webp"
+      : "/art/studio.webp";
+  return html`<img
+    class="guideArt"
+    width="760"
+    height="500"
+    loading="lazy"
+    src="${src}"
+    alt="${upload?.alt || ""}"
+  />`;
+}
+function tags(p: Post, t: Translation) {
+  return [
+    ...new Set(
+      [
+        p.category,
+        recipes.find((r) => r[0] === p.slug)?.[1],
+        clip(p, t) && "Reels",
+        t.blocks.some((b) => b.type === "download") && "Downloads",
+      ].filter(Boolean),
+    ),
+  ];
+}
+function card(p: Post, l: string) {
+  const t = p.translations[l] || p.translations.en;
+  return html`<a
+    class="card guideCard"
+    lang="${p.translations[l] ? l : "en"}"
+    data-tags="${JSON.stringify(tags(p, t))}"
+    href="${path(p, l)}"
+  >
+    ${thumbnail(p, t)}
+    <div class="pad">
+      <div class="guideMeta">
+        <span class="chip">${p.category}</span
+        ><small>${p.level} · ${time(t)}</small>
+      </div>
+      <h3>${t.title}</h3>
+      <p>${t.excerpt}</p>
+      <div class="guideMeta">
+        <span>${i("BookOpen", 18)} Read guide</span>${i("ArrowUpRight", 22)}
+      </div>
+    </div>
+  </a>`;
 }
 export function previews(posts: Post[], l = "en") {
   return html`<div class="grid">
-    ${posts.slice(0, 3).map((p) => {
-      let t = p.translations[l] || p.translations.en,
-        reel = t.blocks.find((b) => b.type === "reel");
-      return html`<article class="card cover">
-        <a href="${path(p, l)}"
-          >${thumbnail(p, t)}
-          <div class="gridpaper pad">
-            <small class="chip">${p.category}</small>
-            <h3>${t.title}</h3>
-          </div>
-          <div class="pad meta">
-            ${p.level} · ${time(t)} ${i("ArrowUpRight")}
-          </div></a
-        >${reel && safe(reel.text) ? html`<a class="btn" href="${reel.text}">Reel</a>` : ""}
-      </article>`;
-    })}
+    ${posts.slice(0, 3).map((p) => card(p, l))}
   </div>`;
+}
+export function catalog(posts: Post[], l = "en") {
+  const filters = new Set(
+    posts.flatMap((p) => tags(p, p.translations[l] || p.translations.en)),
+  );
+  return html`<div class="pills" id="categories" aria-label="Guide topics">
+      ${["All", ...filters].map((name, k) => html`<button data-filter="${name}" aria-pressed="${String(!k)}">${name}</button>`)}
+    </div>
+    <div class="grid" id="cards">${posts.map((p) => card(p, l))}</div>
+    <p role="status" id="end">${posts.length ? "" : "No guides yet."}</p>`;
 }
 export function indexPage(posts: Post[], l: string) {
   return html`<div class="wrap page">
-    <div class="meta">YLT / Journal</div>
+    <div class="meta">YLT / Guides</div>
     <h1 class="title">
       ${l === "hi" ? "खुद बनाना सीखें।" : l === "en-IN" ? "Khud banana seekhein." : "Free, step-by-step guides."}
     </h1>
@@ -80,37 +139,31 @@ export function indexPage(posts: Post[], l: string) {
         type="search"
         aria-label="Search guides"
         placeholder="Search guides"
-      /><a class="btn" href="/resources">Prompt library ${i("ArrowUpRight")}</a>
+      />
+      <a class="btn" href="/resources">Free prompts ${i("ArrowUpRight")}</a>
     </div>
-    <div class="pills" id="categories">
-      ${["All", ...categories].map((c, j) => html`<button aria-pressed="${String(!j)}">${c}</button>`)}
-    </div>
-    ${posts.map((p, k) => {
-      const t = p.translations[l] || p.translations.en;
-      return html`<a
-        class="journalRow"
-        data-category="${p.category}"
-        data-level="${p.level}"
-        href="${path(p, l)}"
-        ><div class="number">
-          <span class="meta">${String(k + 1).padStart(2, "0")}</span
-          >${thumbnail(p, t)}
-        </div>
-        <div>
-          <div class="meta">
-            ${p.category} · ${time(t)} · ${p.level} · ${date(p)}
-          </div>
-          <h3>${t.title}</h3>
-          <p>${t.excerpt}</p>
-          <div class="actions">
-            ${Object.keys(p.translations).map((l) => html`<span class="chip">${languages[l as keyof typeof languages]}</span>`)}
-          </div>
-        </div>
-        ${i("ArrowUpRight", 35)}</a
-      >`;
-    })}
-    <p role="status" id="end">End of guides</p>
+    ${catalog(posts, l)}
   </div>`;
+}
+function rich(b: Block) {
+  if (!b.runs) return b.text;
+  return b.runs.map((r: Run) => {
+    const value = r.bold ? html`<strong>${r.text}</strong>` : html`${r.text}`;
+    const label = r.italic ? html`<em>${value}</em>` : value;
+    const href = r.href && https(r.href);
+    return href
+      ? html`<a href="${href}" rel="noopener noreferrer">${label}</a>`
+      : label;
+  });
+}
+function download(url: string, label: string) {
+  return html`<a
+    class="btn download"
+    href="${url}"
+    download
+    rel="noopener noreferrer"
+    >${i("FileText")} ${label}</a
+  >`;
 }
 const image = (src: string, alt: string, caption: string) =>
   html`<figure>
@@ -151,9 +204,10 @@ export function article(
     { type, text, detail = "", image: src, alt }: Block,
     j: number,
   ) => {
+    const value = rich(b[j]);
     switch (type) {
       case "heading":
-        return html`<h2 id="b${j}">${text}</h2>`;
+        return html`<h2 id="b${j}">${value}</h2>`;
       case "step":
         return html`<h3 id="b${j}">${++count}. ${text}</h3>
           <p>${detail}</p>
@@ -173,8 +227,23 @@ export function article(
         return html`<aside><strong>${text}</strong> ${detail}</aside>`;
       case "divider":
         return html`<hr />`;
+      case "bullet": {
+        if (b[j - 1]?.type === "bullet") return "";
+        const items = [];
+        for (let k = j; b[k]?.type === "bullet"; k++)
+          items.push(html`<li>${rich(b[k])}</li>`);
+        return html`<ul>
+          ${items}
+        </ul>`;
+      }
+      case "video":
+        return videoUrl(b[j].url) ? loop(b[j].url!, text) : "";
+      case "download": {
+        const href = downloadUrl(b[j].url);
+        return href ? download(href, text) : "";
+      }
       case "reel":
-        return safe(text)
+        return https(text)
           ? html`<a class="card reel pad" href="${text}"
               >${i("Play")} Watch the reel ${i("ArrowUpRight")}</a
             >`
@@ -187,16 +256,18 @@ export function article(
           ${talk(s, "Message on WhatsApp", "Hi, could you help me with " + t.title + "?")}
         </aside>`;
       default:
-        return html`<p>${text}</p>`;
+        return html`<p>${value}</p>`;
     }
   };
   const cover = b.find((v) => v.type === "cover");
   const example = recipes.findIndex((r) => r[0] === p.slug);
+  const demo = clip(p, t);
   const src =
-    cover?.image || (example >= 0 ? "/examples/" + p.slug + "cover" : "");
+    cover?.image ||
+    (!demo && example >= 0 ? "/examples/" + p.slug + "cover" : "");
   return html`<div id="progress"></div>
     <div class="wrap page">
-      <a href="/journal?lang=${l}" class="meta">← Journal</a>
+      <a href="/journal?lang=${l}" class="meta">← All guides</a>
       <h1 class="title">${t.title}</h1>
       <div class="actions">
         <span class="meta"
@@ -208,36 +279,17 @@ export function article(
         </button>
       </div>
       ${!p.translations[l] ? html`<p role="status" lang="en">This guide is available in English.</p>` : ""}
-      <div class="reading">
-        <details class="toc" open>
+      <div class="reading ${headings.length ? "" : "plain"}">
+        <details class="toc" open ${headings.length ? "" : "hidden"}>
           <summary>On this page ${i("Plus")}</summary>
           ${headings.map((h) => html`<a href="#b${h.k}">${h.text}</a>`)}
         </details>
         <article class="prose" lang="${p.translations[l] ? l : "en"}">
-          ${
-            src
-              ? image(src, cover?.alt || t.title, cover?.text || t.title)
-              : preview
-                ? html`<figure>
-                    <div class="card pad yellow">
-                      <span class="meta">YLT / ${p.category}</span>
-                      <h3>${t.title}</h3>
-                    </div>
-                    <figcaption>${t.title}</figcaption>
-                  </figure>`
-                : html`<figure>
-                    <img
-                      width="1200"
-                      height="630"
-                      loading="lazy"
-                      alt="${t.title}"
-                      src="/og/${p.slug}.png"
-                    />
-                    <figcaption>${t.title}</figcaption>
-                  </figure>`
-          }
+          ${demo.startsWith("/reels/") ? loop(demo, t.title) : ""}
+          ${src ? image(src, cover?.alt || t.title, cover?.text || t.title) : ""}
           <p>${t.excerpt}</p>
           ${b.map((v, j) => (v.type === "cover" ? "" : render(v, j)))}
+          ${!preview && !b.some((v) => v.type === "download") ? download("/journal/" + p.slug + "/setup.txt?lang=" + l, "Download guide (.txt)") : ""}
         </article>
       </div>
       ${
@@ -266,7 +318,7 @@ export function article(
 }
 export function resources(prompts: any[], posts: Post[]) {
   return html`<div class="wrap page">
-    <span class="meta">YLT / Resources</span>
+    <a class="meta" href="/journal">← All guides</a>
     <h1 class="title">Ready-to-use prompts.</h1>
     <p>
       A prompt is a set of instructions for an AI tool. Replace the brackets
