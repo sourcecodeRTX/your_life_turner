@@ -71,114 +71,335 @@ export type Post = {
   updated: number;
   translations: { en: Translation };
 };
-export const workflows = [
-  [
-    "WhatsApp booking",
-    "A table request waits in a busy chat.",
-    "Check availability and confirm an open table.",
-    [
-      ["wa", "WhatsApp", "4 seats · 8 PM"],
-      ["Search", "Check slots", "1 table free"],
-      ["Calendar", "Book table", "Table 07"],
-      ["Send", "Send reply", "Confirmed"],
-    ],
-  ],
-  [
-    "AI lead reply",
-    "Staff answer each question from scratch.",
-    "Draft a reply from verified shop information.",
-    [
-      ["MessagesSquare", "New lead", "Size M?"],
-      ["Sparkle", "AI assistant", "Check inventory"],
-      ["ShoppingBag", "Stock lookup", "3 in stock"],
-      ["wa", "Draft reply", "M available"],
-    ],
-  ],
-  [
-    "Invoice sync",
-    "You calculate each bill by hand.",
-    "Update totals and log the sale in a spreadsheet.",
-    [
-      ["ReceiptText", "New order", "2 × ₹600"],
-      ["CodeXml", "Add delivery", "+ ₹50"],
-      ["FileText", "Google Sheets", "Row 14 added"],
-      ["CheckCheck", "Invoice ready", "₹1,250"],
-    ],
-  ],
-  [
-    "Property visits",
-    "You call back and compare calendars.",
-    "Buyers choose a time and receive an invitation.",
-    [
-      ["Globe", "Visit request", "Friday"],
-      ["Search", "Find slot", "11 AM free"],
-      ["CalendarCheck", "Add event", "30 min"],
-      ["Mail", "Send invite", "Delivered"],
-    ],
-  ],
-  [
-    "Class sign-up",
-    "You copy requests into a notebook.",
-    "Add each new student to the class roster.",
-    [
-      ["FileText", "New form", "Monday yoga"],
-      ["ListChecks", "Check seats", "2 open"],
-      ["Clipboard", "Update roster", "1 row added"],
-      ["Mail", "Email coach", "Sent"],
-    ],
-  ],
-] as const;
 
-// Native equivalents use built-in tools or small scripts.
-export const nativeFlows = [
-  [
-    "Staff retype the same booking questions.",
-    "Use a saved WhatsApp Business reply and confirm after checking the diary.",
-    [
-      ["wa", "Quick reply", "/table"],
-      ["Search", "Check diary", "8 PM open"],
-      ["Calendar", "Save slot", "Table 07"],
-      ["Send", "Confirm", "4 seats"],
-    ],
-  ],
-  [
-    "Finding a size means scrolling through old chats.",
-    "Look up the live stock sheet and send a checked reply with a saved shortcut.",
-    [
-      ["wa", "Size enquiry", "Size M?"],
-      ["FileText", "Sheets filter", "Size = M"],
-      ["ShoppingBag", "Check stock", "3 left"],
-      ["Send", "Quick reply", "/available"],
-    ],
-  ],
-  [
-    "You copy totals from the order sheet to an invoice.",
-    "Sheet formulas and an Apps Script trigger create the invoice on submission.",
-    [
-      ["FileText", "Google Form", "2 × ₹600"],
-      ["ReceiptText", "SUM + fee", "+ ₹50"],
-      ["CodeXml", "Apps Script", "On submit"],
-      ["CheckCheck", "PDF invoice", "₹1,250"],
-    ],
-  ],
-  [
-    "A buyer waits for your team to suggest times.",
-    "A shared Google Calendar booking page offers free slots and sends the invite.",
-    [
-      ["Globe", "Booking link", "Friday"],
-      ["Calendar", "Calendar", "Free slots"],
-      ["Clock", "Pick a time", "11 AM"],
-      ["Mail", "Auto-invite", "30 min"],
-    ],
-  ],
-  [
-    "A coach checks each message for new sign-ups.",
-    "Link Forms to Sheets and use Apps Script to check capacity and notify the coach.",
-    [
-      ["FileText", "Google Form", "Yoga"],
-      ["Clipboard", "Sheets row", "Monday"],
-      ["CodeXml", "Apps Script", "Check seats"],
-      ["Mail", "Email coach", "1 added"],
-    ],
-  ],
-] as const;
+// Each pair traces the same example with connected apps or built-in tools.
+type FlowStep = [icon: import("./common").Icon, label: string, detail: string];
+type FlowMode = {
+  before: [tag: string, description: string];
+  after: [tag: string, description: string];
+  steps: [FlowStep, FlowStep, FlowStep, FlowStep];
+};
+
+export const workflows = [
+  {
+    name: "WhatsApp booking",
+    layout: "booking",
+    n8n: {
+      before: ["Chat queue", "A table request waits in a busy inbox."],
+      after: [
+        "Automatic reply",
+        "Check the calendar and confirm only when a table is reserved.",
+      ],
+      steps: [
+        [
+          "wa",
+          "WhatsApp",
+          "The webhook receives a request for four seats at 8 PM.",
+        ],
+        [
+          "Search",
+          "Check slots",
+          "One table fits the party. A full house would route the request to the waitlist.",
+        ],
+        [
+          "CalendarCheck",
+          "Lock table",
+          "The calendar reserves Table 07 for four at 8 PM.",
+        ],
+        [
+          "Send",
+          "Confirmation",
+          "WhatsApp sends the table number and time to the guest.",
+        ],
+      ],
+    },
+    native: {
+      before: ["Typed replies", "Staff retype the same booking questions."],
+      after: [
+        "Saved reply",
+        "Check the diary, then send a WhatsApp Business quick reply.",
+      ],
+      steps: [
+        ["wa", "Guest chat", "Read the guest’s message in WhatsApp Business."],
+        [
+          "Search",
+          "Check diary",
+          "Look up the 8 PM entries and find one free table.",
+        ],
+        [
+          "NotebookPen",
+          "Save slot",
+          "Write the party size and time beside Table 07.",
+        ],
+        [
+          "wa",
+          "Quick reply",
+          "Choose /table, fill in the booking details and tap Send.",
+        ],
+      ],
+    },
+  },
+  {
+    name: "AI lead reply",
+    layout: "stock",
+    n8n: {
+      before: ["Blank draft", "Staff answer each size question from scratch."],
+      after: [
+        "AI draft",
+        "An assistant checks live stock and drafts a reply for review.",
+      ],
+      steps: [
+        [
+          "MessagesSquare",
+          "New lead",
+          "A shopper asks about the blue shirt in medium.",
+        ],
+        [
+          "Sparkle",
+          "AI assistant",
+          "The assistant extracts the colour and size, then requests a stock check.",
+        ],
+        [
+          "ShoppingBag",
+          "Stock lookup",
+          "The inventory sheet returns three blue shirts in size M.",
+        ],
+        [
+          "wa",
+          "Draft reply",
+          "The assistant includes the verified count in a draft for staff approval.",
+        ],
+      ],
+    },
+    native: {
+      before: [
+        "Chat history",
+        "Finding a size means scrolling through old messages.",
+      ],
+      after: [
+        "Sheet filter",
+        "Filter the stock sheet and personalise a saved reply.",
+      ],
+      steps: [
+        ["wa", "Size enquiry", "Read the request for a blue shirt in size M."],
+        [
+          "Search",
+          "Filter Sheets",
+          "Select blue and size M in the shop’s saved filter view.",
+        ],
+        [
+          "ShoppingBag",
+          "Check stock",
+          "Read the matching row and verify three shirts remain.",
+        ],
+        [
+          "Send",
+          "Quick reply",
+          "Insert /available and add the quantity before sending.",
+        ],
+      ],
+    },
+  },
+  {
+    name: "Invoice sync",
+    layout: "billing",
+    n8n: {
+      before: [
+        "Manual totals",
+        "You calculate delivery and copy each bill by hand.",
+      ],
+      after: [
+        "Linked records",
+        "One order updates the sales sheet and creates a matching invoice.",
+      ],
+      steps: [
+        [
+          "ReceiptText",
+          "New order",
+          "The order webhook receives two items at ₹600 each.",
+        ],
+        ["CodeXml", "Add delivery", "n8n adds ₹50 to the ₹1,200 subtotal."],
+        [
+          "FileText",
+          "Google Sheets",
+          "The Sheets connector writes ₹1,250 to row 14.",
+        ],
+        [
+          "CheckCheck",
+          "Invoice ready",
+          "The billing app issues invoice 014 for ₹1,250.",
+        ],
+      ],
+    },
+    native: {
+      before: [
+        "Copy and paste",
+        "You transfer each total from a sheet to an invoice.",
+      ],
+      after: [
+        "Sheet formula",
+        "A form submission runs a formula and an Apps Script PDF template.",
+      ],
+      steps: [
+        [
+          "FileText",
+          "Order form",
+          "A Google Form records two items at ₹600 each.",
+        ],
+        [
+          "ReceiptText",
+          "Sheet formula",
+          "The total column multiplies quantity by price and adds delivery.",
+        ],
+        [
+          "CodeXml",
+          "Apps Script",
+          "An on-submit trigger reads the ₹1,250 total from row 14.",
+        ],
+        [
+          "FileText",
+          "PDF invoice",
+          "The script fills the invoice template and saves a PDF to Drive.",
+        ],
+      ],
+    },
+  },
+  {
+    name: "Property visits",
+    layout: "visit",
+    n8n: {
+      before: ["Call back", "Agents call buyers to compare calendars."],
+      after: [
+        "Calendar sync",
+        "A buyer picks a free slot and the listing agent’s calendar updates.",
+      ],
+      steps: [
+        [
+          "MapPin",
+          "Visit request",
+          "The listing form passes Flat 4B and Friday to n8n.",
+        ],
+        [
+          "Clock",
+          "Free slots",
+          "The buyer chooses 11 AM from the agent’s available times.",
+        ],
+        [
+          "Calendar",
+          "Add event",
+          "The calendar connector blocks 11 to 11:30 AM on Friday.",
+        ],
+        [
+          "Mail",
+          "Send invite",
+          "The email includes the address and a calendar invitation.",
+        ],
+      ],
+    },
+    native: {
+      before: [
+        "Back and forth",
+        "A buyer waits for an agent to suggest times.",
+      ],
+      after: [
+        "Booking link",
+        "A Google Calendar booking page handles the slot and invitation.",
+      ],
+      steps: [
+        [
+          "Globe",
+          "Booking page",
+          "The buyer opens the Friday booking link for Flat 4B.",
+        ],
+        [
+          "Clock",
+          "Pick a time",
+          "Calendar shows open times and the buyer selects 11 AM.",
+        ],
+        [
+          "CalendarCheck",
+          "Reserve slot",
+          "The booking page removes the next 30 minutes from availability.",
+        ],
+        [
+          "Mail",
+          "Auto-invite",
+          "Google Calendar sends the event to the buyer and agent.",
+        ],
+      ],
+    },
+  },
+  {
+    name: "Class sign-up",
+    layout: "signup",
+    n8n: {
+      before: [
+        "Paper list",
+        "You copy sign-ups into a notebook and message the coach.",
+      ],
+      after: [
+        "Two updates",
+        "An accepted registration updates the roster and alerts the coach.",
+      ],
+      steps: [
+        [
+          "FileText",
+          "Registration",
+          "A form webhook receives Mira’s request for Monday yoga.",
+        ],
+        [
+          "ListChecks",
+          "Check seats",
+          "18 of 20 seats are taken. Mira qualifies for a place.",
+        ],
+        [
+          "Clipboard",
+          "Update roster",
+          "The roster connector adds Mira as student 19.",
+        ],
+        [
+          "Mail",
+          "Notify coach",
+          "The coach receives Mira’s name and the remaining seat count.",
+        ],
+      ],
+    },
+    native: {
+      before: [
+        "Inbox checks",
+        "The coach checks every message for new students.",
+      ],
+      after: [
+        "Form trigger",
+        "Forms feeds a sheet where Apps Script checks seats and emails the coach.",
+      ],
+      steps: [
+        [
+          "FileText",
+          "Google Form",
+          "Mira selects Monday yoga on the registration form.",
+        ],
+        [
+          "CodeXml",
+          "Apps Script",
+          "The form trigger counts 18 confirmed rows against a limit of 20.",
+        ],
+        [
+          "Clipboard",
+          "Sheets roster",
+          "The script marks Mira confirmed in the next roster row.",
+        ],
+        [
+          "Mail",
+          "Gmail alert",
+          "A template emails the coach that one seat remains.",
+        ],
+      ],
+    },
+  },
+] satisfies {
+  name: string;
+  layout: "booking" | "stock" | "billing" | "visit" | "signup";
+  n8n: FlowMode;
+  native: FlowMode;
+}[];

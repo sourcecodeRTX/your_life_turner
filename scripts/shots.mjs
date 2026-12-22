@@ -48,13 +48,23 @@ for (let [width, height] of [
     if ([1440, 390, 360, 768].includes(width))
       await el.screenshot({ path: path + id + ".png", timeout: 30000 });
   }
-  await p.getByRole("radio", { name: "Without n8n" }).check();
-  for (let k = 0; k < 5; k++) {
-    await p.click("#tab" + k);
-    if (
-      await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)
-    )
-      errors.push(["workflow", k, width]);
+  for (const mode of ["With n8n", "Without n8n"]) {
+    await p.getByRole("radio", { name: mode, exact: true }).check();
+    for (let k = 0; k < 5; k++) {
+      await p.click("#tab" + k);
+      if (
+        await p.evaluate(
+          () =>
+            document.documentElement.scrollWidth > innerWidth ||
+            [
+              ...document.querySelectorAll(
+                "#workflows .canvas, #workflows .node",
+              ),
+            ].some((el) => el.scrollWidth > el.clientWidth),
+        )
+      )
+        errors.push(["workflow", mode, k, width]);
+    }
   }
   await p.evaluate(async () => {
     for (

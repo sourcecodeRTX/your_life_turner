@@ -73,30 +73,6 @@ export async function adminCheck(p) {
     );
   const call = (path, data) => p.request.post("/api/admin/" + path, { data });
   try {
-    await p.fill("#title", title);
-    assert.equal(
-      await p
-        .locator("#slug,#level,#excerpt,#locale,#helpers,#extra,#pick")
-        .count(),
-      0,
-    );
-    assert.equal(
-      await p.locator("#title,#coverFile,#pdfFile,.ProseMirror").count(),
-      4,
-    );
-    assert.deepEqual(await p.locator("#status option").allTextContents(), [
-      "Draft",
-      "Published",
-    ]);
-    await p.locator("#featured").click();
-    assert(!(await p.isChecked("#featured")));
-    assert.match(await p.innerText("#notice"), /Only six/);
-    await p.click(".ProseMirror");
-    await p.click("#bold");
-    await p.keyboard.type("Start");
-    await p.click("#bold");
-    await p.keyboard.type(" here");
-    for (let i = 0; i < 4; i++) await p.keyboard.press("ArrowLeft");
     // Storage is simulated only at the browser boundary. All post writes and previews use D1.
     const media = [];
     await p.route("**/api/admin/media", async (r) => {
@@ -122,6 +98,41 @@ export async function adminCheck(p) {
           : "public/reels/featured.webp",
       });
     });
+    await p.setInputFiles("#coverFile", "public/art/check.webp");
+    const thumb = p.locator(".thumbPreview");
+    await thumb.waitFor();
+    await thumb.evaluate((img) => img.decode());
+    assert.equal(await thumb.getAttribute("alt"), "check.webp");
+    await thumb.dispatchEvent("error");
+    assert.match(await p.innerText("#notice"), /Thumbnail preview/);
+    assert(await thumb.isHidden());
+    await p.click("#removeCover");
+    assert.equal(await thumb.getAttribute("src"), null);
+    assert.equal(await p.innerText("#notice"), "");
+    await p.fill("#title", title);
+    assert.equal(
+      await p
+        .locator("#slug,#level,#excerpt,#locale,#helpers,#extra,#pick")
+        .count(),
+      0,
+    );
+    assert.equal(
+      await p.locator("#title,#coverFile,#pdfFile,.ProseMirror").count(),
+      4,
+    );
+    assert.deepEqual(await p.locator("#status option").allTextContents(), [
+      "Draft",
+      "Published",
+    ]);
+    await p.locator("#featured").click();
+    assert(!(await p.isChecked("#featured")));
+    assert.match(await p.innerText("#notice"), /Only six/);
+    await p.click(".ProseMirror");
+    await p.click("#bold");
+    await p.keyboard.type("Start");
+    await p.click("#bold");
+    await p.keyboard.type(" here");
+    for (let i = 0; i < 4; i++) await p.keyboard.press("ArrowLeft");
     await p.setInputFiles("#inlineFile", "public/art/check.webp");
     await p.waitForSelector(".embed img");
     const nodes = await p
@@ -139,7 +150,7 @@ export async function adminCheck(p) {
     assert.equal(await p.inputValue("#pdfLink"), "");
     await p.setInputFiles("#pdfFile", "public/guides/table.pdf");
     await p.getByText("table.pdf", { exact: true }).waitFor();
-    assert.equal(media.length, 3);
+    assert.equal(media.length, 4);
     await p.click("#publish");
     await p.getByText("Saved · Draft", { exact: true }).waitFor();
     const post = await state();
@@ -175,7 +186,26 @@ export async function adminCheck(p) {
       await frame.locator(".prose strong").first().textContent(),
       "Start",
     );
-    await p.click("#mobile");
+    for (const size of ["mobile", "desktop"]) {
+      await p.click("#" + size);
+      assert.equal(await frame.locator(".postBody .download").count(), 1);
+      assert.equal(await frame.locator("#smaller, #bigger").count(), 0);
+      assert(
+        await frame.locator(".postHero").evaluate((hero, mobile) => {
+          const doc = hero.ownerDocument.documentElement;
+          const info = hero
+            .querySelector(".postHeroInfo")
+            .getBoundingClientRect();
+          const media = hero
+            .querySelector(".postHeroMedia")
+            .getBoundingClientRect();
+          return (
+            doc.scrollWidth <= doc.clientWidth &&
+            (mobile ? media.top >= info.bottom : media.left >= info.right)
+          );
+        }, size === "mobile"),
+      );
+    }
     await p.click("#close");
     await p.fill("#title", title + " revised");
     await p.selectOption("#status", "Published");

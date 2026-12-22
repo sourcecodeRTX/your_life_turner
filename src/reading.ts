@@ -238,26 +238,17 @@ export function article(
   return html`<div id="progress"></div>
     <div class="wrap page">
       <div class="postBody">
-        <a href="/blog" class="meta">← All blog posts</a>
-        <h1 class="title">${t.title}</h1>
-        <div class="actions postMeta">
-          <span class="meta">${p.category} · ${date(p)}</span>
-          <button
-            class="btn light"
-            id="smaller"
-            aria-label="Decrease text size"
-          >
-            A−
-          </button>
-          <button class="btn light" id="bigger" aria-label="Increase text size">
-            A+
-          </button>
+        <div class="postHero">
+          <div class="postHeroInfo">
+            <a href="/blog" class="meta">← All blog posts</a>
+            <div class="postMeta meta">${p.category} · ${date(p)}</div>
+            <h1 class="title">${t.title}</h1>
+            ${intro ? html`<p>${intro}</p>` : ""}
+            ${href ? html`<div class="guideFiles"><a class="btn download" href="${href}" target="_blank" rel="noopener noreferrer">${i("FileText")} Open Guide (PDF)</a></div>` : ""}
+          </div>
+          <div class="postHeroMedia gridpaper">${thumbnail(p)}</div>
         </div>
-        ${thumbnail(p)}
-        ${href ? html`<div class="guideFiles"><a class="btn download" href="${href}" target="_blank" rel="noopener noreferrer">${i("FileText")} Open Guide (PDF)</a></div>` : ""}
-        <article class="prose">
-          ${intro ? html`<p>${intro}</p>` : ""} ${b.map(render)}
-        </article>
+        <article class="prose">${b.map(render)}</article>
         ${
           preview
             ? ""

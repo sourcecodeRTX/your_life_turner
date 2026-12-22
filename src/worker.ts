@@ -272,6 +272,8 @@ app.get("*", async (c) => {
               }
               #workflows [role="tablist"],
               #workflows .modes,
+              #workflows .simulate,
+              #workflows .runStatus,
               #categories,
               #search,
               #play,

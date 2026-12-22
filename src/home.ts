@@ -216,11 +216,66 @@ const observer = new IntersectionObserver(
     }),
   { threshold: 0.12 },
 );
-all(".flip,.words strong,#workflows").forEach((el) => observer.observe(el));
-for (const radio of all<HTMLInputElement>(".modes input")) {
+all(".flip,.words strong").forEach((el) => observer.observe(el));
+let stopSimulation: (() => void) | undefined;
+for (const flow of all("[data-mode]")) {
+  const nodes = all<HTMLButtonElement>(".node", flow);
+  const simulate = $(".simulate", flow);
+  const counter = $(".runStatus b", flow);
+  const detail = $(".runStatus span", flow);
+  let current = 0;
+  let interval: number | undefined;
+  function inspect(index: number) {
+    nodes[current].removeAttribute("aria-current");
+    current = index;
+    nodes[current].setAttribute("aria-current", "step");
+    counter.textContent = `Step ${current + 1} / ${nodes.length}`;
+    detail.textContent = nodes[current].dataset.detail!;
+  }
+  function stop() {
+    window.clearInterval(interval);
+    stopSimulation = undefined;
+    simulate.classList.remove("running");
+    $("span", simulate).textContent = reduced.matches
+      ? "Next step"
+      : "Simulate flow";
+  }
+  nodes.forEach((node, index) => {
+    node.disabled = false;
+    node.onclick = () => {
+      stopSimulation?.();
+      inspect(index);
+    };
+  });
+  inspect(0);
+  stop();
+  reduced.addEventListener("change", stop);
+  simulate.onclick = () => {
+    if (stopSimulation) return stopSimulation();
+    if (reduced.matches) return inspect((current + 1) % nodes.length);
+    inspect(0);
+    stopSimulation = stop;
+    simulate.classList.add("running");
+    $("span", simulate).textContent = "Stop demo";
+    interval = window.setInterval(() => {
+      inspect(current + 1);
+      if (current === nodes.length - 1) stop();
+    }, 1800);
+  };
+}
+const modes = all<HTMLInputElement>(".modes input");
+for (const radio of modes) {
   radio.onchange = () => {
+    stopSimulation?.();
     for (const flow of all("[data-mode]"))
       flow.hidden = flow.dataset.mode !== radio.value;
+  };
+  radio.onkeydown = (event) => {
+    if (event.key !== "Home" && event.key !== "End") return;
+    event.preventDefault();
+    const target = modes[event.key === "Home" ? 0 : modes.length - 1];
+    target.focus();
+    target.click();
   };
 }
 for (const link of all("[data-need]"))
@@ -230,7 +285,8 @@ for (const link of all("[data-need]"))
   };
 const tabs = all("[role=tab]");
 tabs.forEach((t, k) => {
-  t.onclick = () =>
+  t.onclick = () => {
+    stopSimulation?.();
     tabs.forEach((a, n) => {
       a.setAttribute("aria-selected", String(k === n));
       a.tabIndex = k === n ? 0 : -1;
@@ -245,6 +301,7 @@ tabs.forEach((t, k) => {
           { duration: 170, easing: "ease-out" },
         );
     });
+  };
   t.onkeydown = (e) => {
     if (e.key === "Home" || e.key === "End") {
       e.preventDefault();
