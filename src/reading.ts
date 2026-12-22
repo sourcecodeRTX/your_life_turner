@@ -2,7 +2,6 @@ import { html } from "hono/html";
 import { i, copy, faq, talk } from "./common";
 import {
   type Run,
-  groups,
   languages,
   recipes,
   type Post,
@@ -33,18 +32,9 @@ const date = (p: Post) =>
     year: "numeric",
   });
 const path = (p: Post, l: string) =>
-  "/journal/" + p.slug + (l === "en" ? "" : "?lang=" + l);
-function clip(p: Post, t: Translation) {
-  const video = t.blocks.find((b) => b.type === "video" && videoUrl(b.url));
-  if (video) return video.url!;
-  return ["table", "visit", "bill"].includes(p.slug)
-    ? "/reels/" + p.slug + ".mp4"
-    : "";
-}
+  "/blog/" + p.slug + (l === "en" ? "" : "?lang=" + l);
 function loop(src: string, label: string) {
-  const poster = src.startsWith("/reels/")
-    ? src.replace(".mp4", ".webp")
-    : posterKey(src);
+  const poster = posterKey(src);
   return html`<video
     class="loop"
     aria-label="${label}"
@@ -58,33 +48,54 @@ function loop(src: string, label: string) {
     data-src="${src}"
   ></video>`;
 }
-function thumbnail(p: Post, t: Translation) {
-  const video = clip(p, t);
-  if (video) return loop(video, t.title);
-  const upload =
-    t.blocks.find((b) => b.type === "cover" && b.image) ||
-    t.blocks.find((b) => b.type === "image" && b.image);
-  const src = upload?.image
-    ? upload.image + "-480.webp"
-    : recipes.some((r) => r[0] === p.slug)
+export function guideAssets(p: Post, t: Translation = p.translations.en) {
+  const blocks =
+    t === p.translations.en
+      ? t.blocks
+      : [...t.blocks, ...p.translations.en.blocks];
+  const cover = blocks.find((b) => b.type === "cover" && b.image);
+  const pdf = blocks.find((b) => b.type === "download" && downloadUrl(b.url));
+  const recipe = recipes.find((r) => r[0] === p.slug);
+  const image = cover;
+  const thumbnail = image
+    ? image.image + "-480.webp"
+    : recipe
       ? "/art/" + p.slug + ".webp"
       : "/art/studio.webp";
-  return html`<img
-    class="guideArt"
-    width="760"
-    height="500"
-    loading="lazy"
-    src="${src}"
-    alt="${upload?.alt || ""}"
-  />`;
+  return { pdf, thumbnail, image, recipe };
 }
+function thumbnail(p: Post, t: Translation) {
+  const { image, thumbnail, recipe } = guideAssets(p, t);
+  return html`<div class="portrait">
+    ${
+      image
+        ? html`<img
+            class="guideArt"
+            src="${thumbnail}"
+            alt="${image.alt}"
+            loading="lazy"
+            width="480"
+            height="853"
+          />`
+        : html`<div class="guideArt illustrated" aria-hidden="true">
+            <span>YOUR LIFE TURNER</span>
+            <img src="${thumbnail}" alt="" loading="lazy" />
+            <b>${recipe?.[2] || p.category}</b>
+            <span>${i("BookOpen", 15)} FREE GUIDE</span>
+          </div>`
+    }
+  </div>`;
+}
+const setup = (p: Post, l: string) =>
+  "/blog/" + p.slug + "/setup.txt" + (l === "en" ? "" : "?lang=" + l);
 function tags(p: Post, t: Translation) {
   return [
     ...new Set(
       [
         p.category,
         recipes.find((r) => r[0] === p.slug)?.[1],
-        clip(p, t) && "Reels",
+        t.blocks.some((b) => b.type === "cover" || b.type === "video") &&
+          "Reels",
         t.blocks.some((b) => b.type === "download") && "Downloads",
       ].filter(Boolean),
     ),
@@ -92,25 +103,33 @@ function tags(p: Post, t: Translation) {
 }
 function card(p: Post, l: string) {
   const t = p.translations[l] || p.translations.en;
-  return html`<a
+  const { pdf } = guideAssets(p, t);
+  return html`<article
     class="card guideCard"
     lang="${p.translations[l] ? l : "en"}"
     data-tags="${JSON.stringify(tags(p, t))}"
-    href="${path(p, l)}"
   >
-    ${thumbnail(p, t)}
+    <div class="guideStage">${thumbnail(p, t)}</div>
     <div class="pad">
       <div class="guideMeta">
-        <span class="chip">${p.category}</span
-        ><small>${p.level} · ${time(t)}</small>
+        <span class="chip">${p.category}</span><small>${date(p)}</small>
       </div>
       <h3>${t.title}</h3>
       <p>${t.excerpt}</p>
       <div class="guideMeta">
-        <span>${i("BookOpen", 18)} Read guide</span>${i("ArrowUpRight", 22)}
+        <a
+          class="btn"
+          href="${downloadUrl(pdf?.url) || setup(p, l)}"
+          target="_blank"
+          rel="noopener"
+          >Open Guide ${i("ArrowUpRight", 16)}</a
+        >
+        <a class="btn light" href="${p.slug ? path(p, l) : "/blog"}"
+          >How to Setup</a
+        >
       </div>
     </div>
-  </a>`;
+  </article>`;
 }
 export function previews(posts: Post[], l = "en") {
   return html`<div class="grid">
@@ -129,7 +148,7 @@ export function catalog(posts: Post[], l = "en") {
 }
 export function indexPage(posts: Post[], l: string) {
   return html`<div class="wrap page">
-    <div class="meta">YLT / Guides</div>
+    <div class="meta">YLT / Blog</div>
     <h1 class="title">
       ${l === "hi" ? "खुद बनाना सीखें।" : l === "en-IN" ? "Khud banana seekhein." : "Free, step-by-step guides."}
     </h1>
@@ -140,7 +159,6 @@ export function indexPage(posts: Post[], l: string) {
         aria-label="Search guides"
         placeholder="Search guides"
       />
-      <a class="btn" href="/resources">Free prompts ${i("ArrowUpRight")}</a>
     </div>
     ${catalog(posts, l)}
   </div>`;
@@ -192,13 +210,8 @@ export function article(
   const t = p.translations[l] || p.translations.en,
     b = t.blocks;
   const link = origin + path(p, l) + (l === "en" ? "?" : "&") + "utm_source=";
-  const headings = b
-    .map((v, k) => ({ ...v, k }))
-    .filter((v) => v.type === "heading" || v.type === "step");
-  const prompts = b
-    .filter((v) => v.type === "prompt")
-    .map((v) => v.text)
-    .join("\n\n");
+  const { pdf } = guideAssets(p, t);
+  const href = downloadUrl(pdf?.url);
   let count = 0;
   const render = (
     { type, text, detail = "", image: src, alt }: Block,
@@ -216,8 +229,9 @@ export function article(
         return src ? image(src, alt || text, text) : "";
       case "prompt":
         return html`<div class="prompt card pad">
+          <b>Prompt</b>
           <pre>${text}</pre>
-          ${copy(text)}
+          ${copy(text, "Copy")}
         </div>`;
       case "checklist":
         return html`<div class="checklist">
@@ -259,15 +273,11 @@ export function article(
         return html`<p>${value}</p>`;
     }
   };
-  const cover = b.find((v) => v.type === "cover");
-  const example = recipes.findIndex((r) => r[0] === p.slug);
-  const demo = clip(p, t);
-  const src =
-    cover?.image ||
-    (!demo && example >= 0 ? "/examples/" + p.slug + "cover" : "");
   return html`<div id="progress"></div>
     <div class="wrap page">
-      <a href="/journal?lang=${l}" class="meta">← All guides</a>
+      <a href="/blog${l === "en" ? "" : "?lang=" + l}" class="meta"
+        >← All blog posts</a
+      >
       <h1 class="title">${t.title}</h1>
       <div class="actions">
         <span class="meta"
@@ -279,17 +289,28 @@ export function article(
         </button>
       </div>
       ${!p.translations[l] ? html`<p role="status" lang="en">This guide is available in English.</p>` : ""}
-      <div class="reading ${headings.length ? "" : "plain"}">
-        <details class="toc" open ${headings.length ? "" : "hidden"}>
-          <summary>On this page ${i("Plus")}</summary>
-          ${headings.map((h) => html`<a href="#b${h.k}">${h.text}</a>`)}
-        </details>
+      <div class="reading">
+        ${thumbnail(p, t)}
         <article class="prose" lang="${p.translations[l] ? l : "en"}">
-          ${demo.startsWith("/reels/") ? loop(demo, t.title) : ""}
-          ${src ? image(src, cover?.alt || t.title, cover?.text || t.title) : ""}
           <p>${t.excerpt}</p>
-          ${b.map((v, j) => (v.type === "cover" ? "" : render(v, j)))}
-          ${!preview && !b.some((v) => v.type === "download") ? download("/journal/" + p.slug + "/setup.txt?lang=" + l, "Download guide (.txt)") : ""}
+          ${
+            href
+              ? html`<div class="actions guideFiles">
+                  <a
+                    class="btn download"
+                    href="${href}"
+                    target="_blank"
+                    rel="noopener"
+                    >${i("FileText")}
+                    ${pdf?.text || "Open / Download PDF Guide"}</a
+                  >
+                  ${href.startsWith("/media/") ? download(href + "?download=1", "Download PDF") : ""}
+                </div>`
+              : !preview
+                ? download(setup(p, l), "Download setup (.txt)")
+                : ""
+          }
+          ${b.map((v, j) => (v.type === "cover" || v === pdf ? "" : render(v, j)))}
         </article>
       </div>
       ${
@@ -300,9 +321,9 @@ export function article(
                   class="btn"
                   href="https://wa.me/?text=${encodeURIComponent(t.title + " " + link + "whatsapp")}"
                   >Share on WhatsApp</a
-                >${prompts ? copy(prompts, "Copy prompt") : ""}
+                >
               </div>
-              <h2>Related guides</h2>
+              <h2>Related posts</h2>
               ${previews(
                 posts
                   .filter((o) => p.id !== o.id)
@@ -315,39 +336,4 @@ export function article(
               )}`
       }
     </div>`;
-}
-export function resources(prompts: any[], posts: Post[]) {
-  return html`<div class="wrap page">
-    <a class="meta" href="/journal">← All guides</a>
-    <h1 class="title">Ready-to-use prompts.</h1>
-    <p>
-      A prompt is a set of instructions for an AI tool. Replace the brackets
-      before you paste it.
-    </p>
-    ${copy(prompts.map((p) => p.text).join("\n\n"), "Copy all prompts")}
-    ${groups.map(
-      (g, k) =>
-        html`<h2>${g}</h2>
-          <div class="grid">
-            ${prompts
-              .filter((p) => p.group === k)
-              .map(
-                (p) =>
-                  html`<article class="card pad">
-                    <span class="chip">${p.who}</span>
-                    <h3>${p.title}</h3>
-                    <p>${p.use}</p>
-                    <pre>${p.text}</pre>
-                    <b>How to use this</b>
-                    <p>
-                      ${p.note} Edit the prompt to match, then check the answer.
-                    </p>
-                    <div class="actions">
-                      ${copy(p.text)}${posts.filter((v) => v.translations.en.blocks.some((b) => b.type === "prompt" && b.text === p.text)).map((v) => html`<a class="btn" href="/journal/${v.slug}">Open the guide ${i("ArrowUpRight")}</a>`)}
-                    </div>
-                  </article>`,
-              )}
-          </div>`,
-    )}
-  </div>`;
 }

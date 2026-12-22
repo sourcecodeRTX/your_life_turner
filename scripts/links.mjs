@@ -4,7 +4,21 @@ import assert from "node:assert/strict";
 // links below the fold that viewport screenshots may never request.
 export async function checkLinks(page) {
   const origin = "http://localhost:3000";
-  const paths = new Set(["/", "/journal", "/resources"]);
+  const paths = new Set(["/", "/blog", "/blog/feed.xml", "/sitemap.xml"]);
+  assert.equal((await page.request.get("/resources")).status(), 404);
+  for (const path of ["", "/table?lang=hi", "/feed.xml", "/table/setup.txt"]) {
+    const res = await page.request.get("/journal" + path, { maxRedirects: 0 });
+    assert.equal(res.status(), 301);
+    assert.equal(
+      new URL(res.headers().location, origin).href,
+      origin + "/blog" + path,
+    );
+  }
+  for (const path of ["/blog/feed.xml", "/sitemap.xml"]) {
+    const text = await (await page.request.get(path)).text();
+    assert.match(text, /\/blog\/table/);
+    assert.doesNotMatch(text, /\/(resources|journal)/);
+  }
   const anchors = [];
   const ids = new Map();
   let checked = 0;

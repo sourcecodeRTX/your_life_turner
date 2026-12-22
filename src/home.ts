@@ -217,6 +217,17 @@ const observer = new IntersectionObserver(
   { threshold: 0.12 },
 );
 all(".flip,.words strong,#workflows").forEach((el) => observer.observe(el));
+for (const radio of all<HTMLInputElement>(".modes input")) {
+  radio.onchange = () => {
+    for (const flow of all("[data-mode]"))
+      flow.hidden = flow.dataset.mode !== radio.value;
+  };
+}
+for (const link of all("[data-need]"))
+  link.onclick = () => {
+    for (const checkbox of all<HTMLInputElement>('[name="need"]'))
+      if (checkbox.value === link.dataset.need) checkbox.checked = true;
+  };
 const tabs = all("[role=tab]");
 tabs.forEach((t, k) => {
   t.onclick = () =>
@@ -235,7 +246,12 @@ tabs.forEach((t, k) => {
         );
     });
   t.onkeydown = (e) => {
-    if (e.key.startsWith("Arrow")) {
+    if (e.key === "Home" || e.key === "End") {
+      e.preventDefault();
+      const tab = tabs[e.key === "Home" ? 0 : tabs.length - 1];
+      tab.focus();
+      tab.click();
+    } else if (e.key.startsWith("Arrow")) {
       e.preventDefault();
       let a =
         tabs[

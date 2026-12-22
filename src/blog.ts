@@ -32,7 +32,7 @@ if (prose) {
       ) + "%");
   document.addEventListener("scroll", progress, { passive: true });
   progress();
-  if (innerWidth < 850) $<HTMLDetailsElement>(".toc").open = false;
+
   let size = Number(localStorage.getItem("size")) || 0;
   function update(n: number) {
     size = Math.max(-1, Math.min(6, size + n));

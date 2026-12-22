@@ -6,6 +6,7 @@ export type Env = {
   ASSETS: Fetcher;
   BLOB_READ_WRITE_TOKEN?: string;
   SESSION_SECRET?: string;
+  MCP_API_TOKEN?: string;
   TURNSTILE_SECRET?: string;
   TURNSTILE_SITE_KEY?: string;
   RESEND_API_KEY?: string;
@@ -40,4 +41,3 @@ export async function posts(db: D1Database, admin = false) {
   }
   return Array.from(list.values()).filter((p) => p.translations.en);
 }
-export const safe = (v = "") => (/^https:\/\//.test(v) ? v : "");

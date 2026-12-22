@@ -15,15 +15,23 @@ try {
   const { serveMedia, keys } = await vite.ssrLoadModule("/src/media.ts");
   const blobs = new Map(),
     rows = new Set();
+  let settings = null;
   const env = {
+    MCP_API_TOKEN: crypto.randomUUID(),
     SESSION_SECRET: crypto.randomUUID(),
     BLOB_READ_WRITE_TOKEN: "vercel_blob_rw_fixture_" + crypto.randomUUID(),
     DB: {
+      batch(stmts) {
+        return Promise.all(stmts.map((s) => s.run()));
+      },
       prepare(sql) {
+        if (sql.startsWith("SELECT config")) return { first: () => settings };
         return {
           bind(id) {
             return {
               run: () => {
+                if (sql.startsWith("INSERT OR REPLACE INTO settings"))
+                  settings = id;
                 if (sql.startsWith("INSERT INTO media")) rows.add(id);
                 if (sql.startsWith("DELETE FROM media")) rows.delete(id);
                 return { meta: { changes: 1 } };
@@ -119,11 +127,15 @@ try {
       );
       assert.equal((await partial.arrayBuffer()).byteLength, 4);
       assert.equal((await read("bytes=999999-")).status, 416);
-    } else if (file)
+    } else if (file) {
+      assert.match((await read()).headers.get("content-disposition"), /inline/);
       assert.match(
-        (await read()).headers.get("content-disposition"),
+        (
+          await serveMedia("https://example.invalid/" + id, id, undefined, true)
+        ).headers.get("content-disposition"),
         /attachment/,
       );
+    }
     assert.equal((await request({ id })).status, 200);
     assert.equal(blobs.size + rows.size, 0);
   }
@@ -134,6 +146,54 @@ try {
       400,
     );
   }
+  // Exercise MCP through the same validated media path and render About from saved settings.
+  const { mcp } = await vite.ssrLoadModule("/src/mcp.ts");
+  const { landing } = await vite.ssrLoadModule("/src/landing.ts");
+  async function call(name, args) {
+    const res = await mcp.request(
+      "/mcp",
+      {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer " + env.MCP_API_TOKEN,
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          method: "tools/call",
+          id: 1,
+          params: { name, arguments: args },
+        }),
+      },
+      env,
+    );
+    const { result } = await res.json();
+    assert(!result.isError, result.content[0].text);
+    return JSON.parse(result.content[0].text);
+  }
+  const reel = await call("upload_media", {
+    filename: "reel.mp4",
+    mime_type: mp4.type,
+    base64: Buffer.from(await mp4.arrayBuffer()).toString("base64"),
+    poster: Buffer.from(await poster.arrayBuffer()).toString("base64"),
+  });
+  assert.deepEqual([...blobs.keys()], keys(reel.id));
+  await call("update_site_settings", {
+    featuredReel: reel.id,
+    featuredReelCaption: "Demo <film>",
+  });
+  const config = await call("get_site_settings", {});
+  assert.equal(config.featuredReelPoster, "/media/" + keys(reel.id)[1]);
+  const page = String(landing(config, "https://example.invalid", "", "", []));
+  assert.equal((page.match(/<video/g) || []).length, 1);
+  assert(
+    page.includes('data-src="/media/' + reel.id + '"') &&
+      page.includes("Demo &lt;film&gt;"),
+  );
+  assert.equal((await request({ id: reel.id })).status, 409);
+  await call("update_site_settings", { featuredReel: "" });
+  assert.equal((await request({ id: reel.id })).status, 200);
   rejectPoster = true;
   assert.equal((await upload(mp4)).status, 502);
   assert.equal(blobs.size + rows.size, 0);

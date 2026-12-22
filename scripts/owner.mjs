@@ -27,7 +27,7 @@ mkdirSync("work", { recursive: true });
 const file = "work/" + randomBytes(16).toString("hex") + ".sql";
 writeFileSync(
   file,
-  `INSERT OR REPLACE INTO owner(id,email,salt,password,totp) VALUES(1,'${email.toLowerCase().replaceAll("'", "''")}','${salt}','${hash}','${secret}'); DELETE FROM sessions;`,
+  `INSERT OR REPLACE INTO owner(id,email,salt,password,totp) VALUES(1,'${email.toLowerCase().replaceAll("'", "''")}','${salt}','${hash}','${secret}'); DELETE FROM sessions; DELETE FROM mcp_tokens; DELETE FROM mcp_codes;`,
   { mode: 0o600 },
 );
 try {

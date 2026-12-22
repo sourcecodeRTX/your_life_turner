@@ -6,7 +6,7 @@ export default defineConfig({
         "src/home.ts",
         "src/base.ts",
         "src/admin.ts",
-        "src/journal.ts",
+        "src/blog.ts",
         "src/theme.css",
       ],
       output: {

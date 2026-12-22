@@ -92,7 +92,7 @@ const examples = [
   ],
 ];
 export const starter = recipes.map(
-  ([slug, cat, name, , , , title, g, c, prompt, ...steps], k) => {
+  ([slug, , name, , , , title, , c, prompt, ...steps], k) => {
     const [one, two, a, b, e, f, q, answer] = examples[k];
     const blocks: Block[] = [
       {
@@ -223,15 +223,7 @@ export const starter = recipes.map(
       slug,
       category: categories[c],
       translations,
-      prompt: {
-        slug,
-        title: name,
-        who: cat,
-        use: one,
-        text: prompt,
-        group: g,
-        note: steps[0].split("|")[1],
-      },
+      shortTitle: name,
     };
   },
 );

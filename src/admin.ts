@@ -27,6 +27,7 @@ type Dashboard = {
   audit: Row[];
   settings: Site;
   missing: string[];
+  mcp: { endpoint: string; bearer: boolean; oauth: boolean };
 };
 let db: Dashboard,
   stats: Row[] = [],
@@ -158,7 +159,7 @@ const sum = (rows: Row[], key: string) =>
   rows.reduce((a, v) => a + Number(v[key]), 0);
 function numbers(rows: Row[]) {
   const views = sum(rows, "views"),
-    reads = rows.filter((r) => r.path.startsWith("/journal/")),
+    reads = rows.filter((r) => r.path.startsWith("/blog/")),
     n = sum(reads, "views");
   return [
     views,
@@ -216,7 +217,7 @@ function posts() {
     filter = $<HTMLSelectElement>("#filter"),
     sort = $<HTMLSelectElement>("#sort");
   const metrics = (p: Post) =>
-    numbers(stats.filter((v) => v.path === "/journal/" + p.slug));
+    numbers(stats.filter((v) => v.path === "/blog/" + p.slug));
   function list() {
     const filtered = db.posts.filter(
       (p) =>
@@ -249,7 +250,7 @@ function posts() {
       )
         .map((l) => esc(l))
         .join(" / ")}</small></div>
-      <span class="postStatus">${status(p)}</span>
+      <span class="postStatus">${status(p)}${p.featured ? " · Featured" : ""}</span>
       ${p.trash ? btn("r" + p.id, "Restore") + btn("d" + p.id, "Delete forever") : btn("t" + p.id, "Share & stats")}
       </div>`,
         )
@@ -296,11 +297,11 @@ function tools(p: Post) {
   const modal = $<HTMLDialogElement>("#tools"),
     url =
       (db.settings.domain || location.origin) +
-      "/journal/" +
+      "/blog/" +
       p.slug +
       "?utm_source=",
     title = p.translations.en.title;
-  const rows = stats.filter((v) => v.path === "/journal/" + p.slug),
+  const rows = stats.filter((v) => v.path === "/blog/" + p.slug),
     values = numbers(rows);
   const csv = [
     "Guide,Views,Completion,25%,50%,75%,100%",
@@ -312,7 +313,7 @@ function tools(p: Post) {
     ].join(","),
   ].join("\n");
   const link = (source: string) => encodeURIComponent(url + source);
-  modal.innerHTML = `<h3>${esc(title)}</h3><p>${values[0]} views · ${values[3]} completion</p>${[25, 50, 75, 100].map((d) => `<p>${d}% depth · ${rows.filter((v) => v.depth >= d).length} visits</p>`).join("")}<div class="actions"><a class="btn" download="${p.slug}.csv" href="data:text/csv,${encodeURIComponent(csv)}">Export CSV</a><button class="btn light" data-copy="${esc(url)}copy">Copy link</button><a target="_blank" rel="noopener" class="btn" href="https://wa.me/?text=${link("whatsapp")}">WhatsApp</a><a class="btn" target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=${link("linkedin")}">LinkedIn</a><a class="btn" target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=${link("x")}">X</a></div><p>Instagram caption</p><textarea readonly>${esc(title + "\n\n" + p.translations.en.excerpt + "\n\nRead the free guide → " + url + "instagram")}</textarea><div class="actions"><button class="btn" data-copy="">Copy caption</button>${btn("close", "Close")}</div>`;
+  modal.innerHTML = `<h3>${esc(title)}</h3><p>${values[0]} views · ${values[3]} completion</p>${[25, 50, 75, 100].map((d) => `<p>${d}% depth · ${rows.filter((v) => v.depth >= d).length} visits</p>`).join("")}<div class="actions"><a class="btn" download="${p.slug}.csv" href="data:text/csv,${encodeURIComponent(csv)}">Export CSV</a><button class="btn light" data-copy="${esc(url)}copy">Copy link</button><a target="_blank" rel="noopener" class="btn" href="https://wa.me/?text=${link("whatsapp")}">WhatsApp</a><a class="btn" target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=${link("linkedin")}">LinkedIn</a><a class="btn" target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=${link("x")}">X</a></div><p>Instagram caption</p><textarea readonly>${esc(title + "\n\n" + p.translations.en.excerpt + "\n\nRead the setup on the Blog → " + url + "instagram")}</textarea><div class="actions"><button class="btn" data-copy="">Copy caption</button>${btn("close", "Close")}</div>`;
   $('[data-copy=""]', modal).dataset.copy = $<HTMLTextAreaElement>(
     "textarea",
     modal,
@@ -451,6 +452,9 @@ function editor(original?: Post) {
       </div>
       ${lang === "en" ? "" : `<div class="actions">${btn("duplicate", "Copy English")}<select id="state" aria-label="Translation status">${options(["Draft", "Ready"], t.status)}</select></div>`}
       <details><summary>Summary &amp; level</summary><label>Introduction<textarea id="excerpt">${esc(t.excerpt)}</textarea></label><label>Level<input id="level" value="${esc(post.level)}"></label></details>
+      <label class="feature"><input type="checkbox" id="featured" ${post.featured ? "checked" : ""}> Feature on Landing Page (#guides)</label>
+      <small>Choose up to three. Published guides appear newest first. Leave all unchecked to show the latest three.</small>
+      <div id="helpers"></div>
       <div class="toolbar" role="toolbar" aria-label="Formatting">
       ${[
         ["undo", "Undo", "↶"],
@@ -499,6 +503,19 @@ function editor(original?: Post) {
         .toLowerCase()
         .replace(/[^a-z0-9-]/g, "-");
     });
+    input("featured").onchange = () => {
+      if (
+        input("featured").checked &&
+        db.posts.filter((p) => p.id !== post.id && p.featured).length >= 3
+      ) {
+        input("featured").checked = false;
+        return say(
+          "Unfeature another guide first. Only three can be featured.",
+        );
+      }
+      post.featured = Number(input("featured").checked);
+      changed();
+    };
     bind("category", (v) => (post.category = v));
     bind("level", (v) => (post.level = v));
     bind("excerpt", (v) => (t.excerpt = v));
@@ -563,10 +580,49 @@ function editor(original?: Post) {
       t.blocks,
       (blocks) => {
         t.blocks = blocks;
+        helpers();
         update();
       },
       (block, pos) => pick(canvas, block, pos),
     ));
+    // Resolve positions from the current ProseMirror document, including after undo.
+    function helpers() {
+      const cover = canvas.embeds("cover")[0]?.block;
+      const pdf = canvas.embeds("download")[0]?.block;
+      const steps = canvas.embeds("step");
+      const prompt = canvas.embeds("prompt")[0]?.block;
+      $("#helpers").innerHTML = `<div class="guideTools">
+        <div>${btn("thumbnail", "9:16 Reel Thumbnail")}${cover?.image ? `<img class="thumbPreview" src="${esc(cover.image)}-480.webp" alt="${esc(cover.alt)}"/>` : ""}</div>
+        <div>${btn("pdfGuide", "PDF Guide")}<small>${esc(pdf?.text || "Upload, choose from Media or paste an HTTPS link")}</small></div>
+        <div>${btn("setupStep", "Brief Setup Steps · Add")}${steps.map(({ block }, idx) => btn("step" + idx, idx + 1 + ". " + block.text.slice(0, 45))).join("")}</div>
+        <div>${btn("copyPrompt", "Copyable Prompt")}<small>${esc(prompt?.text.slice(0, 90))}</small></div>
+      </div>`;
+      for (const [id, type] of [
+        ["thumbnail", "cover"],
+        ["pdfGuide", "download"],
+        ["copyPrompt", "prompt"],
+      ]) {
+        $("#" + id).onclick = () => {
+          const found = canvas.embeds(type)[0];
+          pick(
+            canvas,
+            found?.block || {
+              type,
+              text: type === "download" ? "Open / Download PDF Guide" : "",
+            },
+            found?.pos,
+            true,
+          );
+        };
+      }
+      $("#setupStep").onclick = () =>
+        pick(canvas, { type: "step", text: "" }, undefined, true);
+      steps.forEach(
+        ({ block, pos }, idx) =>
+          ($("#step" + idx).onclick = () => pick(canvas, block, pos)),
+      );
+    }
+    helpers();
     for (const [id, command] of Object.entries(canvas.commands))
       $("#" + id).onclick = command;
     for (const type of ["image", "download", "video"])
@@ -708,7 +764,12 @@ async function upload(file: File, alt: string) {
   db.media.unshift(item);
   return item;
 }
-function pick(writer: ReturnType<typeof compose>, block: Block, pos?: number) {
+function pick(
+  writer: ReturnType<typeof compose>,
+  block: Block,
+  pos?: number,
+  append = false,
+) {
   const modal = $<HTMLDialogElement>("#pick"),
     b = { ...block },
     type = b.type;
@@ -802,7 +863,7 @@ function pick(writer: ReturnType<typeof compose>, block: Block, pos?: number) {
       }
       if (!modal.open || !form.isConnected) return;
       modal.close();
-      writer.insert(b, pos);
+      writer.insert(b, pos, append);
     } catch (e) {
       $("[role=alert]", form).textContent = (e as Error).message;
     } finally {
@@ -813,9 +874,13 @@ function pick(writer: ReturnType<typeof compose>, block: Block, pos?: number) {
 }
 function media() {
   const used = (id: string) =>
-    db.posts
-      .filter((p) => JSON.stringify(p.translations).includes(id))
-      .map((p) => p.translations.en.title);
+    [db.settings.featuredReel, db.settings.featuredReelPoster].some((value) =>
+      value.includes(id),
+    )
+      ? ["Landing reel"]
+      : db.posts
+          .filter((p) => JSON.stringify(p.translations).includes(id))
+          .map((p) => p.translations.en.title);
   $("#view").innerHTML =
     `<form class="controls"><label>Image, PDF or reel<input type="file" accept="${Object.values(accept).join(",")}" required></label><label>Alternative text for images<input name="alt"></label><button class="btn">Upload</button></form>
   <p>WebP images up to 250 KB per size · PDF up to 5 MB · H.264 faststart MP4 or WebM up to 2.5 MB</p>
@@ -845,7 +910,9 @@ function media() {
   for (const m of db.media)
     document.getElementById("delete" + m.id)!.onclick = async () => {
       if (used(m.id).length)
-        return say("Remove this file from all guides first, including trash.");
+        return say(
+          "Remove this file from Settings and all guides first, including trash.",
+        );
       if (confirm("Delete " + m.name + "?")) {
         await api("remove", { id: m.id });
         await show(active);
@@ -855,18 +922,57 @@ function media() {
 function settings() {
   $("#view").innerHTML =
     btn("audit", "Audit history") +
-    `<form class="card pad">${Object.entries(db.settings)
-      .filter(([k]) => !["name", "owner", "role"].includes(k))
-      .map(
-        ([k, v]) =>
-          `<label>${esc(k === "analytics" ? "Analytics (consent asks readers first)" : k === "whatsapp" ? "WhatsApp with country code, digits only" : k)}${k === "analytics" ? '<select name="analytics">' + options(["off", "consent"], v) + "</select>" : '<input name="' + k + '" value="' + esc(v) + '">'}</label>`,
-      )
-      .join("")}<button class="btn">Save settings</button></form>`;
+    `<aside class="card pad"><h3>MCP Access Info</h3><p>${esc(db.mcp.endpoint)}</p>
+      MCP_API_TOKEN · ${db.mcp.bearer ? "Configured" : "Not set"}<br>OAuth · ${db.mcp.oauth ? "Configured" : "Unavailable"}</aside>
+      <form class="card pad">
+      <h3>Featured Landing Reel Video</h3>
+      <label>Choose from Media<select name="featuredReel"><option value="">Use default artwork or bundled reel</option>
+      ${db.media
+        .filter((m) => videoKey.test(m.id))
+        .map(
+          (m) =>
+            `<option value="/media/${esc(m.id)}" ${db.settings.featuredReel === "/media/" + m.id ? "selected" : ""}>${esc(m.name)}</option>`,
+        )
+        .join("")}</select></label>
+      <label>Or upload MP4 or WebM<input type="file" id="featuredFile" accept="${accept.video}"></label>
+      <label>Poster<select name="featuredReelPoster"><option value="">Use video poster</option>
+      ${db.media
+        .filter((m) => kindOf(m.id) === "image")
+        .map(
+          (m) =>
+            `<option value="${esc(m.id)}" ${db.settings.featuredReelPoster === "/media/" + m.id + "-480.webp" ? "selected" : ""}>${esc(m.name)}</option>`,
+        )
+        .join("")}</select></label>
+      <label>Reel caption<input name="featuredReelCaption" maxlength="150" value="${esc(db.settings.featuredReelCaption)}"></label>
+      ${Object.entries(db.settings)
+        .filter(
+          ([k]) =>
+            !["name", "owner", "role"].includes(k) &&
+            !k.startsWith("featuredReel"),
+        )
+        .map(
+          ([k, v]) =>
+            `<label>${esc(k === "analytics" ? "Analytics (consent asks readers first)" : k === "whatsapp" ? "WhatsApp with country code, digits only" : k)}${k === "analytics" ? '<select name="analytics">' + options(["off", "consent"], v) + "</select>" : '<input name="' + k + '" value="' + esc(v) + '">'}</label>`,
+        )
+        .join("")}<button class="btn">Save settings</button></form>`;
   $("#audit").onclick = () => show("Audit");
   const f = $<HTMLFormElement>("form");
   f.onsubmit = async (e) => {
     e.preventDefault();
-    await api("settings", Object.fromEntries(new FormData(f)));
+    const data = Object.fromEntries(new FormData(f));
+    const file = $<HTMLInputElement>("#featuredFile").files?.[0];
+    const submit = $<HTMLButtonElement>("button", f);
+    submit.disabled = true;
+    try {
+      if (file) {
+        if (!accept.video.split(",").includes(file.type))
+          throw Error("Choose MP4 or WebM.");
+        data.featuredReel = "/media/" + (await upload(file, "")).id;
+      }
+      await api("settings", data);
+    } finally {
+      submit.disabled = false;
+    }
     await show(active);
     say("Settings saved.");
   };

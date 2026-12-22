@@ -163,23 +163,13 @@ function press(e: Event) {
     "a,button,summary,select,[role=slider],input[type=checkbox]",
   );
   el?.animate(
-    [
-      { scale: "1" },
-      { scale: el.matches(".guideCard") ? ".985" : ".95", offset: 0.35 },
-      { scale: "1" },
-    ],
+    [{ scale: "1" }, { scale: ".95", offset: 0.35 }, { scale: "1" }],
     { duration: 150, easing: "ease-out" },
   );
 }
 document.addEventListener("pointerdown", press);
 document.addEventListener("click", (e) => {
   if (e.detail === 0) press(e);
-  const card = (e.target as Element).closest(".guideCard");
-  if (card && !reduced.matches && !e.ctrlKey && !e.metaKey && !e.shiftKey)
-    card.animate([{ opacity: 1 }, { opacity: 0.6, translate: "0 -4px" }], {
-      duration: 130,
-      easing: "ease-out",
-    });
 });
 reduced.addEventListener("change", () => {
   if (reduced.matches)

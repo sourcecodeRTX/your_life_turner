@@ -12,6 +12,9 @@ export const site = {
   location: "",
   shareImage: "",
   analytics: "off",
+  featuredReel: "",
+  featuredReelPoster: "",
+  featuredReelCaption: "",
 };
 export type Site = typeof site;
 export const phone = (s: Site) =>
