@@ -1,6 +1,6 @@
 import { html } from "hono/html";
 import { i, tag, talk, faq, type Icon } from "./common";
-import { turns, workflows, nativeFlows, needs, types } from "./data";
+import { turns, workflows, needs, types } from "./data";
 import { wa, phone, type Site } from "../site.config";
 import QR from "qrcode";
 const demo = html`<div class="demo">
@@ -278,53 +278,93 @@ function compare(url: string) {
       </div>`,
   );
 }
-function flow(k: number, native: boolean) {
-  const [name, before, after, automated] = workflows[k];
-  const [manualBefore, manualAfter, lightweight] = nativeFlows[k];
-  const nodes = native ? lightweight : automated;
+// The sample data stays the same across modes so visitors can compare the steps.
+const samples = {
+  booking: [
+    html`<span class="flowMessage">Table for 4 at 8 PM?</span>`,
+    html`<span class="options"><b>Open slot ✓</b> <span>Waitlist</span></span>`,
+    html`<span class="ticket"><b>Table 07</b>8 PM · 4 seats</span>`,
+    html`<span class="flowMessage"
+      >Table 07 confirmed for 8 PM! ${i("CheckCheck", 16)}</span
+    >`,
+  ],
+  stock: [
+    html`<span class="flowMessage">Blue shirt in size M?</span>`,
+    html`<span class="options"><b>Blue</b><b>Size M</b></span>`,
+    html`<span class="ticket">Size M · 3 left</span>`,
+    html`<span class="flowMessage">Yes, we have 3 left in blue.</span>`,
+  ],
+  billing: [
+    html`<b>2 × ₹600</b>`,
+    html`<span class="formula">₹1,200 + ₹50 fee</span>`,
+    html`<span class="ledger"
+      ><span>Row 13 <b>₹850</b></span
+      ><span>Row 14 <b>₹1,250</b></span></span
+    >`,
+    html`<span class="total">#014 <b>₹1,250</b></span>`,
+  ],
+  visit: [
+    html`<span class="ticket"><b>Flat 4B</b>Friday</span>`,
+    html`<span class="options"
+      ><span>10 AM</span><b>11 AM ✓</b><span>4 PM</span></span
+    >`,
+    html`<span class="calendarSlot"><b>Fri · 11 AM</b>30 min</span>`,
+    html`<span class="ticket">${i("CheckCheck", 16)} Invite sent</span>`,
+  ],
+  signup: [
+    html`<span class="ledger"
+      ><span>Name <b>Mira</b></span
+      ><span>Class <b>Mon · Yoga</b></span></span
+    >`,
+    html`<span class="capacity"
+      ><meter min="0" max="20" value="18" aria-label="Seats filled"></meter
+      >18/20 filled · 2 open</span
+    >`,
+    html`<span class="ticket">#19 · Mira ✓</span>`,
+    html`<span class="flowMessage">Mira joined · 1 seat left</span>`,
+  ],
+};
+function flow(k: number, mode: "n8n" | "native") {
+  const {
+    name,
+    layout,
+    [mode]: { before, after, steps },
+  } = workflows[k];
+  const native = mode === "native";
   return html`<div class="canvasBar">
-      ${i("Workflow")} ${name} · ${native ? "Without n8n" : "With n8n"}<span
-        >● Demo</span
+      <strong
+        >${i("Workflow")} ${name} ·
+        ${native ? "Without n8n" : "With n8n"}</strong
       >
+      <small
+        >${native ? "Built-in tools · ₹0 automation fee" : "Webhook · Automatic retries"}</small
+      >
+      <button type="button" class="btn simulate">
+        ${i("Play", 16)}<span>Simulate flow</span>
+      </button>
     </div>
-    <div class="canvas">
-      ${nodes.map(
-        ([icon, label, payload], j) =>
-          html`<div class="node">
-            <small
-              >${(native ? ["Trigger", "Check", "Action", "Output"] : ["Webhook", "n8n logic", "Connector", "Output"])[j]}
-              ${i("Check", 16)}</small
-            >
-            <strong>${i(icon, 24)} ${label}</strong>
-            <code>${payload}</code>
-            ${
-              j === 3
-                ? ""
-                : html`<svg
-                    class="wire"
-                    aria-hidden="true"
-                    viewBox="0 0 100 60"
-                    preserveAspectRatio="none"
-                  >
-                    <path pathLength="100" d="M0 0 C55 0 45 60 100 60" />
-                    <path pathLength="100" d="M0 0 C55 0 45 60 100 60" />
-                  </svg>`
-            }
-          </div>`,
+    <div class="canvas ${layout}">
+      ${steps.map(
+        ([icon, label, detail], j) =>
+          html` ${j ? html`<span class="wire" aria-hidden="true"></span>` : ""}
+            <button type="button" class="node" data-detail="${detail}" disabled>
+              <small>0${j + 1}</small>
+              <strong>${i(icon, 23)} ${label}</strong>
+              ${samples[layout][j]}
+            </button>`,
       )}
     </div>
-    <div class="runStatus">
-      ${i("CheckCheck", 18)}
-      ${native ? "Built-in tools · No automation subscription" : "n8n · Connected apps with retries"}
+    <div class="runStatus" role="status" aria-atomic="true">
+      <b>Step 1 / 4</b><span>${steps[0][2]}</span>
     </div>
     <div class="split">
       <div>
-        <b>Before</b>
-        <p>${native ? manualBefore : before}</p>
+        <b>Before</b> <small>${before[0]}</small>
+        <p>${before[1]}</p>
       </div>
       <div>
-        <b>After</b>
-        <p>${native ? manualAfter : after}</p>
+        <b>After</b> <small>${after[0]}</small>
+        <p>${after[1]}</p>
       </div>
     </div>`;
 }
@@ -470,9 +510,9 @@ export function landing(
           >
         </fieldset>
         <div class="pills" role="tablist" aria-label="Business workflows">
-          ${workflows.map(([n], k) => html`<button role="tab" tabindex="${k ? -1 : 0}" id="tab${k}" aria-controls="wf${k}" aria-selected="${String(!k)}">${n}</button>`)}
+          ${workflows.map(({ name }, k) => html`<button role="tab" tabindex="${k ? -1 : 0}" id="tab${k}" aria-controls="wf${k}" aria-selected="${String(!k)}">${name}</button>`)}
         </div>
-        <div aria-live="polite">
+        <div>
           ${workflows.map(
             (_, k) =>
               html`<div
@@ -482,8 +522,8 @@ export function landing(
                 aria-labelledby="tab${k}"
                 ${k ? "hidden" : ""}
               >
-                <div data-mode="n8n">${flow(k, false)}</div>
-                <div data-mode="native" hidden>${flow(k, true)}</div>
+                <div data-mode="n8n">${flow(k, "n8n")}</div>
+                <div data-mode="native" hidden>${flow(k, "native")}</div>
               </div>`,
           )}
         </div>

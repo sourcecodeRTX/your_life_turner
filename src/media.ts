@@ -112,7 +112,7 @@ export async function serveMedia(
     return new Response(null, { status: 416 });
   const file = await fetch(url, {
     headers: range ? { Range: range } : {},
-    redirect: "error",
+    redirect: "manual",
   });
   if (![200, 206, 416].includes(file.status))
     return new Response(null, { status: file.status === 404 ? 404 : 502 });

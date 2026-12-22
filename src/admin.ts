@@ -438,7 +438,7 @@ function editor(original?: Post) {
     lock(true);
     saving.textContent = "Saving…";
     dirty = false;
-    say("");
+    if (notice.textContent !== previewError) say("");
     try {
       const result = await api("post", {
         post: { ...post, publish: action === "publish" ? null : post.publish },
@@ -485,12 +485,24 @@ function editor(original?: Post) {
     post.featured = Number(field.checked);
     changed();
   };
+  const previewError =
+    "Thumbnail preview couldn’t load. Try replacing the image.";
   function attachments() {
     const img = $<HTMLImageElement>(".thumbPreview");
     img.hidden = $("#removeCover").hidden = !cover;
+    if (notice.textContent === previewError) say("");
     if (cover?.image) {
-      img.src = coverUrl(cover.image);
+      img.onerror = () => {
+        if (!img.isConnected || !cover) return;
+        img.hidden = true;
+        say(previewError);
+      };
       img.alt = cover.alt || t.title;
+      img.src = coverUrl(cover.image);
+    } else {
+      img.onerror = null;
+      img.removeAttribute("src");
+      img.alt = "";
     }
     $("#thumbnail").textContent = cover ? "Replace" : "Choose image";
     $("#pdfGuide").textContent = pdf ? "Replace" : "Upload PDF";
@@ -549,7 +561,12 @@ function editor(original?: Post) {
           pdf = { type: "download", url: path, text: file.name };
         else if (field === "coverFile") {
           updateCoverAlt = true;
-          cover = { type: "cover", image: path, text: "", alt: t.title.trim() };
+          cover = {
+            type: "cover",
+            image: path,
+            text: "",
+            alt: t.title.trim() || alt,
+          };
         } else
           canvas.insert({
             type: "image",

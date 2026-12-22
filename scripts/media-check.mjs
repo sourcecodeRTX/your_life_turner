@@ -58,6 +58,9 @@ try {
         blobs.delete(path.split("/").pop());
       return Response.json({});
     }
+    assert.equal(opts.redirect, "manual");
+    if (key === "redirect")
+      return Response.redirect("https://example.invalid/elsewhere", 302);
     const data = blobs.get(key);
     if (opts.headers.Range === "bytes=0-3")
       return new Response(data.slice(0, 4), {
@@ -74,6 +77,12 @@ try {
       });
     return new Response(data);
   };
+  const redirect = await serveMedia(
+    "https://example.invalid/redirect",
+    "abc-480.webp",
+  );
+  assert.equal(redirect.status, 502);
+  assert.equal(redirect.headers.get("location"), null);
   function request(body) {
     const form = body instanceof FormData;
     return api.request(
@@ -120,6 +129,13 @@ try {
     assert.deepEqual([...blobs.keys()], keys(id));
     const read = (range) =>
       serveMedia("https://example.invalid/" + id, id, range);
+    for (const key of keys(id)) {
+      const res = await serveMedia("https://example.invalid/" + key, key);
+      const source = key.endsWith(".webp") ? poster : file;
+      assert.equal(res.status, 200);
+      assert.equal(res.headers.get("content-type"), source.type);
+      assert.deepEqual(await res.arrayBuffer(), await source.arrayBuffer());
+    }
     if (file === mp4) {
       const partial = await read("bytes=0-3");
       assert.equal(partial.status, 206);

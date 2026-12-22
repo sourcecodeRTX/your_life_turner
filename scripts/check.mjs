@@ -161,6 +161,9 @@ try {
   await p.locator("#cards .guideCard .btn.light").first().click();
   await p.waitForURL("**/blog/claude-video");
   assert.equal(await p.locator(".postBody .download").count(), 1);
+  assert.equal(await p.locator(".postHeroInfo .download").count(), 1);
+  assert.equal(await p.locator(".postHeroMedia .portrait").count(), 1);
+  assert.equal(await p.locator("#smaller, #bigger").count(), 0);
   assert.equal((await p.innerText(".download")).trim(), "Open Guide (PDF)");
   assert.equal(await p.getAttribute(".download", "target"), "_blank");
   assert.equal(
@@ -185,6 +188,15 @@ try {
     await p.click("#tab" + k);
     const panel = p.locator("#wf" + k);
     assert(await panel.isVisible());
+    const nodes = panel.locator("button.node:visible");
+    assert.equal(await nodes.count(), 4);
+    await nodes.nth(2).press("Enter");
+    assert.equal(await nodes.nth(2).getAttribute("aria-current"), "step");
+    const detail = panel.locator(".runStatus:visible span");
+    assert.equal(
+      await detail.textContent(),
+      await nodes.nth(2).getAttribute("data-detail"),
+    );
     const original = await panel.innerText();
     await p
       .getByRole("radio", { name: "With n8n", exact: true })
@@ -193,11 +205,34 @@ try {
     assert.match(await panel.innerText(), /Without n8n/);
     assert.equal(await panel.locator(".node:visible").count(), 4);
     assert.equal(await panel.locator(".wire:visible").count(), 3);
+    await nodes.last().click();
+    assert.equal(
+      await detail.textContent(),
+      await nodes.last().getAttribute("data-detail"),
+    );
     await p.getByRole("radio", { name: "Without n8n" }).press("ArrowLeft");
     assert.equal(original, await panel.innerText());
   }
   await p.press("#tab4", "ArrowRight");
   assert(await p.isVisible("#wf0"));
+  await p.press("#tab0", "End");
+  await p.press("#tab4", "Home");
+  await p.press(".modes input:checked", "End");
+  assert(await p.isChecked('[value="native"]'));
+  await p.press(".modes input:checked", "Home");
+  assert(await p.isChecked('[value="n8n"]'));
+  const demo = p.locator('#wf0 [data-mode="n8n"]');
+  await demo.locator(".simulate").click();
+  for (let step = 1; step <= 4; step++) {
+    await demo
+      .locator(`.node:nth-of-type(${step})[aria-current="step"]`)
+      .waitFor();
+    assert.equal(
+      await demo.locator(".runStatus b").innerText(),
+      `Step ${step} / 4`,
+    );
+  }
+  assert.equal(await demo.locator(".simulate").innerText(), "Simulate flow");
   await p.evaluate(() => {
     window.flips = 0;
     document
@@ -247,18 +282,13 @@ try {
   await p.locator("#cards .guideCard:visible .btn.light").click();
   await p.waitForURL("**/blog/table");
   assert.equal(await p.locator("#language,link[hreflang]").count(), 0);
-  await p.click("#bigger");
-  await p.reload();
-  assert.equal(
-    await p.locator(".prose").evaluate((el) => getComputedStyle(el).fontSize),
-    "20px",
-  );
+  assert.equal(await p.locator("#smaller, #bigger").count(), 0);
   await p.locator(".prompt button").click();
   assert.match(
     await p.evaluate(() => navigator.clipboard.readText()),
     /restaurant/,
   );
-  console.log("blog size, search, single PDF, related guides and prompt copy");
+  console.log("blog hero, search, single PDF, related guides and prompt copy");
   const m = await page({
     viewport: { width: 360, height: 800 },
     hasTouch: true,
@@ -276,6 +306,10 @@ try {
   await m.waitForFunction(() => scrollY === 0);
   await m.tap('[data-n="2"]');
   assert.equal(await m.getAttribute("#knob", "aria-valuenow"), "3");
+  await m.tap("#tab4");
+  await m.getByRole("button", { name: "Next step" }).tap();
+  assert.equal(await m.innerText("#wf4 .runStatus:visible b"), "Step 2 / 4");
+  assert.equal(await m.locator(".simulate.running").count(), 0);
   const session = await m.context().newCDPSession(m);
   await m
     .locator("#knob")
@@ -292,7 +326,6 @@ try {
     });
   await m.waitForTimeout(200);
   assert.equal(await m.getAttribute("#knob", "aria-valuenow"), "2");
-  await m.tap("#tab4");
   await m.locator(".flip").scrollIntoViewIfNeeded();
   await m.waitForTimeout(300);
   assert.equal(
@@ -322,6 +355,7 @@ try {
   assert(await n.locator(".confirmed").first().isVisible());
   assert(await n.locator("#services").isVisible());
   assert.equal(await n.locator("#workflows .node:visible").count(), 40);
+  assert.equal(await n.locator(".simulate:visible").count(), 0);
   await n.click("summary");
   console.log("no JS");
   await adminCheck(await page({}));
