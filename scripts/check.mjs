@@ -27,6 +27,14 @@ const page = async (options) => {
 try {
   const p = await page({});
   assert.equal(await p.locator("#language,link[hreflang]").count(), 0);
+  async function returnToTop() {
+    await p.locator('footer a[href="#top"]').click();
+    assert(
+      await p.evaluate(
+        () => scrollY === 0 && !document.querySelector("#top.nav-hidden"),
+      ),
+    );
+  }
   const scrollTo = async (y) => {
     await p.evaluate((y) => window.scrollTo(0, y), y);
     await p.waitForFunction((y) => scrollY === y, y);
@@ -88,7 +96,7 @@ try {
       "contact",
     ],
   );
-  await scrollTo(0);
+  await returnToTop();
   await p.click('#nav [href="/#guides"]');
   await p.waitForFunction(
     () =>
@@ -149,6 +157,7 @@ try {
   await p.click('#guides a[href="/blog"]');
   await p.waitForURL("**/blog");
   await cards("#cards", 6);
+  await returnToTop();
   for (const [name, count] of Object.entries({
     Reels: 4,
     Automation: 2,
@@ -173,6 +182,14 @@ try {
     0,
   );
   assert.equal(await p.locator(".guideCard").count(), 3);
+  assert.equal(
+    await p
+      .locator(".postMeta .chip")
+      .innerText()
+      .then((t) => t.toLowerCase()),
+    "ai prompts",
+  );
+  await returnToTop();
   const pdf = await p.request.get(await p.getAttribute(".download", "href"));
   assert.match(pdf.headers()["content-type"], /application\/pdf/);
   assert.equal((await pdf.body()).subarray(0, 4).toString(), "%PDF");
@@ -190,6 +207,11 @@ try {
     assert(await panel.isVisible());
     const nodes = panel.locator("button.node:visible");
     assert.equal(await nodes.count(), 4);
+    assert.equal(await panel.locator(".node[aria-current]").count(), 0);
+    assert.equal(
+      await panel.locator(".runStatus:visible b").innerText(),
+      "Flow ready",
+    );
     await nodes.nth(2).press("Enter");
     assert.equal(await nodes.nth(2).getAttribute("aria-current"), "step");
     const detail = panel.locator(".runStatus:visible span");
@@ -222,17 +244,42 @@ try {
   await p.press(".modes input:checked", "Home");
   assert(await p.isChecked('[value="n8n"]'));
   const demo = p.locator('#wf0 [data-mode="n8n"]');
-  await demo.locator(".simulate").click();
-  for (let step = 1; step <= 4; step++) {
-    await demo
-      .locator(`.node:nth-of-type(${step})[aria-current="step"]`)
-      .waitFor();
-    assert.equal(
-      await demo.locator(".runStatus b").innerText(),
-      `Step ${step} / 4`,
-    );
+  const play = demo.locator(".simulate");
+  const wireAnimations = () =>
+    demo
+      .locator(".wire")
+      .evaluateAll((wires) =>
+        wires.map((wire) => getComputedStyle(wire, "::after").animationName),
+      );
+  const idle = await wireAnimations();
+  assert(idle.every((name) => name !== "none"));
+  for (let pass = 0; pass < 2; pass++) {
+    await play.click();
+    for (let step = 1; step <= 4; step++) {
+      await demo
+        .locator(`.node:nth-of-type(${step})[aria-current="step"]`)
+        .waitFor();
+      assert.equal(
+        await demo.locator(".runStatus b").innerText(),
+        `Step ${step} / 4`,
+      );
+      assert.deepEqual(
+        await wireAnimations(),
+        idle.map((_, i) => (i + 1 === step ? "wirePulse" : "none")),
+      );
+    }
+    await demo.getByText("Flow ready").waitFor();
+    assert.equal(await demo.locator("[aria-current]").count(), 0);
+    assert.equal(await play.innerText(), "Simulate flow");
+    assert.deepEqual(await wireAnimations(), idle);
   }
-  assert.equal(await demo.locator(".simulate").innerText(), "Simulate flow");
+  await play.click();
+  await play.click();
+  assert.equal(await demo.locator(".runStatus b").innerText(), "Flow ready");
+  await play.click();
+  await demo.locator(".node").last().click();
+  assert.equal(await play.innerText(), "Simulate flow");
+  assert.equal(await demo.locator(".runStatus b").innerText(), "Step 4 / 4");
   await p.evaluate(() => {
     window.flips = 0;
     document
@@ -307,6 +354,15 @@ try {
   await m.tap('[data-n="2"]');
   assert.equal(await m.getAttribute("#knob", "aria-valuenow"), "3");
   await m.tap("#tab4");
+  assert.equal(
+    await m
+      .locator("#wf4 .wire:visible")
+      .first()
+      .evaluate((el) => getComputedStyle(el, "::after").animationName),
+    "none",
+  );
+  await m.getByRole("button", { name: "Next step" }).tap();
+  assert.equal(await m.innerText("#wf4 .runStatus:visible b"), "Step 1 / 4");
   await m.getByRole("button", { name: "Next step" }).tap();
   assert.equal(await m.innerText("#wf4 .runStatus:visible b"), "Step 2 / 4");
   assert.equal(await m.locator(".simulate.running").count(), 0);

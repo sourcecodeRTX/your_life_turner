@@ -44,7 +44,32 @@ export async function adminCheck(p) {
     "Enquiries",
     "Settings",
   ]);
+  async function view(hash, selector) {
+    await p.waitForURL("**/admin#" + hash);
+    await p.locator(selector).first().waitFor();
+    assert.equal(await p.evaluate(() => history.state.view), hash);
+  }
+  await view("posts", "#rows");
+  await p.click("#metrics");
+  await view("overview", "#days30");
+  await p.goBack();
+  await view("posts", "#rows");
   await p.click("#e1");
+  await view("post-1", "#title");
+  await p.reload();
+  await view("post-1", "#title");
+  const original = await p.inputValue("#title");
+  await p.fill("#title", original + " unsaved");
+  p.once("dialog", (dialog) => dialog.dismiss());
+  await p.goBack();
+  await view("post-1", "#title");
+  assert.equal(await p.inputValue("#title"), original + " unsaved");
+  p.once("dialog", (dialog) => dialog.accept());
+  await p.goBack();
+  await view("posts", "#rows");
+  await p.goForward();
+  await view("post-1", "#title");
+  assert.equal(await p.inputValue("#title"), original);
   assert.equal(
     await p
       .locator(
@@ -63,6 +88,7 @@ export async function adminCheck(p) {
   await p.click("#close");
   const nav = (name) => p.getByRole("button", { name, exact: true }).click();
   await nav("New post");
+  await view("new", "#title");
   await p.locator("#title[placeholder]").waitFor();
   await p.waitForFunction(() => document.querySelector("#title")?.value === "");
   const title = "Test guide " + Date.now(),
@@ -154,6 +180,7 @@ export async function adminCheck(p) {
     await p.click("#publish");
     await p.getByText("Saved · Draft", { exact: true }).waitFor();
     const post = await state();
+    await view("post-" + post.id, "#title");
     assert.equal(post.publish, null);
     assert.equal(post.featured, 0);
     assert.equal(post.translations.en.excerpt, "Start");
@@ -201,7 +228,7 @@ export async function adminCheck(p) {
             .getBoundingClientRect();
           return (
             doc.scrollWidth <= doc.clientWidth &&
-            (mobile ? media.top >= info.bottom : media.left >= info.right)
+            (mobile ? media.top >= info.bottom : media.right <= info.left)
           );
         }, size === "mobile"),
       );
@@ -242,7 +269,18 @@ export async function adminCheck(p) {
         fullPage: true,
       });
     }
+    await p.click("#publish");
+    await p.getByText("Saved · Published", { exact: true }).waitFor();
+    await p.goBack();
+    await view("posts", "#rows");
+    await nav("Enquiries");
+    await view("enquiries", "#view");
     await nav("Settings");
+    await view("settings", "#audit");
+    await p.click("#audit");
+    await view("audit", "#view");
+    await p.goBack();
+    await view("settings", "#audit");
     await p.getByText("MCP Access Info").waitFor();
     await p.locator("#featuredFile").waitFor();
     assert.equal(

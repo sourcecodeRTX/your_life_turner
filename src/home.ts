@@ -216,29 +216,48 @@ const observer = new IntersectionObserver(
     }),
   { threshold: 0.12 },
 );
-all(".flip,.words strong").forEach((el) => observer.observe(el));
+all(".flip,.words strong,#workflows").forEach((el) => observer.observe(el));
+const flows = all("[data-mode]");
 let stopSimulation: (() => void) | undefined;
-for (const flow of all("[data-mode]")) {
+function updatePlayback() {
+  stopSimulation?.();
+  for (const label of all(".simulate span"))
+    label.textContent = reduced.matches ? "Next step" : "Simulate flow";
+}
+reduced.addEventListener("change", updatePlayback);
+if (reduced.matches) updatePlayback();
+
+for (const flow of flows) {
   const nodes = all<HTMLButtonElement>(".node", flow);
   const simulate = $(".simulate", flow);
+  const label = $("span", simulate);
   const counter = $(".runStatus b", flow);
   const detail = $(".runStatus span", flow);
-  let current = 0;
-  let interval: number | undefined;
+  const prompt = detail.textContent;
+  let current = -1;
+  let timeout: number;
   function inspect(index: number) {
-    nodes[current].removeAttribute("aria-current");
+    nodes[current]?.removeAttribute("aria-current");
     current = index;
-    nodes[current].setAttribute("aria-current", "step");
-    counter.textContent = `Step ${current + 1} / ${nodes.length}`;
-    detail.textContent = nodes[current].dataset.detail!;
+    nodes[index]?.setAttribute("aria-current", "step");
+    counter.textContent =
+      index < 0 ? "Flow ready" : `Step ${index + 1} / ${nodes.length}`;
+    detail.textContent = nodes[index]?.dataset.detail ?? prompt;
   }
   function stop() {
-    window.clearInterval(interval);
+    clearTimeout(timeout);
     stopSimulation = undefined;
     simulate.classList.remove("running");
-    $("span", simulate).textContent = reduced.matches
-      ? "Next step"
-      : "Simulate flow";
+    label.textContent = "Simulate flow";
+    inspect(-1);
+  }
+  function advance(index: number) {
+    inspect(index);
+    const last = index === nodes.length - 1;
+    timeout = window.setTimeout(
+      last ? stop : () => advance(index + 1),
+      last ? 1200 : 1800,
+    );
   }
   nodes.forEach((node, index) => {
     node.disabled = false;
@@ -247,28 +266,20 @@ for (const flow of all("[data-mode]")) {
       inspect(index);
     };
   });
-  inspect(0);
-  stop();
-  reduced.addEventListener("change", stop);
   simulate.onclick = () => {
     if (stopSimulation) return stopSimulation();
     if (reduced.matches) return inspect((current + 1) % nodes.length);
-    inspect(0);
     stopSimulation = stop;
     simulate.classList.add("running");
-    $("span", simulate).textContent = "Stop demo";
-    interval = window.setInterval(() => {
-      inspect(current + 1);
-      if (current === nodes.length - 1) stop();
-    }, 1800);
+    label.textContent = "Stop demo";
+    advance(0);
   };
 }
 const modes = all<HTMLInputElement>(".modes input");
 for (const radio of modes) {
   radio.onchange = () => {
     stopSimulation?.();
-    for (const flow of all("[data-mode]"))
-      flow.hidden = flow.dataset.mode !== radio.value;
+    for (const flow of flows) flow.hidden = flow.dataset.mode !== radio.value;
   };
   radio.onkeydown = (event) => {
     if (event.key !== "Home" && event.key !== "End") return;

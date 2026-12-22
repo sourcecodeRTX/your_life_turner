@@ -355,7 +355,8 @@ function flow(k: number, mode: "n8n" | "native") {
       )}
     </div>
     <div class="runStatus" role="status" aria-atomic="true">
-      <b>Step 1 / 4</b><span>${steps[0][2]}</span>
+      <b>Flow ready</b
+      ><span>Select a step to inspect it or use the play button above.</span>
     </div>
     <div class="split">
       <div>

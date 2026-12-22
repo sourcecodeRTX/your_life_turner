@@ -241,7 +241,9 @@ export function article(
         <div class="postHero">
           <div class="postHeroInfo">
             <a href="/blog" class="meta">← All blog posts</a>
-            <div class="postMeta meta">${p.category} · ${date(p)}</div>
+            <div class="postMeta">
+              <span class="chip">${p.category}</span><small>${date(p)}</small>
+            </div>
             <h1 class="title">${t.title}</h1>
             ${intro ? html`<p>${intro}</p>` : ""}
             ${href ? html`<div class="guideFiles"><a class="btn download" href="${href}" target="_blank" rel="noopener noreferrer">${i("FileText")} Open Guide (PDF)</a></div>` : ""}
