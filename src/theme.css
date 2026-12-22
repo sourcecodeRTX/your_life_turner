@@ -1029,20 +1029,28 @@ footer nav {
 }
 .postHero {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(220px, 27vw, 264px);
+  grid-template-columns: clamp(230px, 28vw, 280px) minmax(0, 1fr);
   align-items: center;
   gap: clamp(28px, 5vw, 64px);
-  margin-bottom: 44px;
+  padding-bottom: clamp(28px, 4vw, 44px);
+  margin-bottom: 32px;
+  border-bottom: 1px solid #201f1824;
 }
-.postHeroInfo > a {
+.postHeroInfo > a:hover {
   text-decoration: underline;
   text-underline-offset: 4px;
 }
 .postMeta {
-  margin-top: 30px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 24px;
   color: var(--g);
+  font-weight: 750;
 }
 .postHeroMedia {
+  grid-area: 1 / 1;
   border: var(--b);
   border-radius: 16px;
   box-shadow: 4px 4px var(--i);
@@ -1055,17 +1063,18 @@ footer nav {
   .postHero {
     grid-template-columns: minmax(0, 1fr);
     gap: 32px;
-    margin-bottom: 32px;
   }
   .postHeroMedia {
+    grid-area: auto;
     width: min(100%, 236px);
     justify-self: center;
   }
 }
 .postBody .title {
-  font-size: clamp(36px, 4.6vw, 60px);
-  line-height: 1.05;
-  margin: 20px 0;
+  font-size: clamp(30px, 3.2vw, 46px);
+  line-height: 1.08;
+  letter-spacing: -0.04em;
+  margin: 14px 0 18px;
   text-wrap: balance;
 }
 .prose,
@@ -2265,6 +2274,7 @@ section:not(#hero) {
   flex-wrap: wrap;
   font-weight: 750;
 }
+.postMeta .chip,
 .guideMeta .chip {
   margin: 0;
   max-width: 100%;
@@ -2659,8 +2669,54 @@ section:not(#hero) {
   background: var(--accent);
 }
 @media (prefers-reduced-motion: no-preference) {
-  [data-mode]:has(.running) .node[aria-current] {
-    animation: pulseStep 1.8s ease-out;
+  .wire::after {
+    animation: wireFlow 1.8s linear infinite;
+  }
+  @keyframes wireFlow {
+    from {
+      left: 0;
+    }
+    to {
+      left: 100%;
+    }
+  }
+  /* Follow elbows as well as straight, rotated and diagonal connectors. */
+  @supports (offset-path: shape(from 0 0, hline to 100%)) {
+    .wire::after {
+      offset-path: var(--route, shape(from 0 0, hline to 100%));
+      offset-rotate: 0deg;
+      translate: none;
+      offset-distance: 50%;
+      animation-name: wirePath;
+    }
+    @keyframes wirePath {
+      from {
+        offset-distance: 0%;
+      }
+      to {
+        offset-distance: 100%;
+      }
+    }
+  }
+  .canvasBar:has(.running) + .canvas {
+    .node[aria-current] {
+      animation: pulseStep 1.8s ease-out;
+    }
+    .wire::after {
+      animation: none;
+    }
+    .node[aria-current] + .wire::after {
+      animation: wirePulse 900ms ease-in-out 2;
+    }
+  }
+  #workflows.away .wire::after {
+    animation-play-state: paused;
+  }
+  @keyframes wirePulse {
+    50% {
+      scale: 1.4;
+      box-shadow: 0 0 0 4px var(--y);
+    }
   }
   @keyframes pulseStep {
     from {
@@ -2736,11 +2792,13 @@ section:not(#hero) {
     border-left: var(--line);
   }
   .signup .wire:nth-of-type(2) {
+    --route: shape(from -100% 100%, hline to 0, vline to 0, hline to 100%);
     align-self: end;
     height: calc(50% + 12px);
     bottom: -12px;
   }
   .signup .wire:last-of-type {
+    --route: shape(from -100% 0, hline to 0, vline to 100%, hline to 100%);
     align-self: start;
     height: calc(50% + 12px);
     top: -12px;
@@ -2828,6 +2886,7 @@ section:not(#hero) {
     margin-top: 24px;
   }
   .signup .wire:not(:first-of-type) {
+    --route: shape(from 0 0, vline to 100%, hline to 100%);
     transform: none;
     align-self: start;
     justify-self: end;

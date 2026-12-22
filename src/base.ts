@@ -185,6 +185,7 @@ function press(e: Event) {
   const el = (e.target as Element).closest<HTMLElement>(
     "a,button,summary,select,[role=slider],input[type=checkbox]",
   );
+  if (el?.matches('a[href="#top"], a[href^="/#"]')) return;
   el?.animate(
     [{ scale: "1" }, { scale: ".95", offset: 0.35 }, { scale: "1" }],
     { duration: 150, easing: "ease-out" },
@@ -199,33 +200,22 @@ reduced.addEventListener("change", () => {
     for (const animation of document.getAnimations()) animation.cancel();
 });
 
-if ($("#hero")) {
-  let arrival: IntersectionObserver | undefined;
+if (header) {
+  const home = $("#hero");
   function jump(hash: string) {
-    const id = hash === "#library" ? "guides" : hash.slice(1);
-    const section = document.getElementById(id);
-    if (!section?.matches("main>section")) return;
-    if (hash === "#library") history.replaceState(null, "", "#guides");
-    arrival?.disconnect();
-    if (!reduced.matches) {
-      const title = $("h2,h1", section);
-      arrival = new IntersectionObserver(([entry], watcher) => {
-        if (!entry.isIntersecting) return;
-        watcher.disconnect();
-        if (!reduced.matches)
-          title.animate(
-            [
-              { backgroundColor: "#ffdb2977", translate: "0 7px" },
-              { backgroundColor: "transparent", translate: "none" },
-            ],
-            { duration: 340, easing: "ease-out" },
-          );
-      });
-      arrival.observe(title);
+    if (hash === "#top" || (home && hash === "#hero")) {
+      header.classList.remove("nav-hidden");
+      window.scrollTo({ top: 0, behavior: "instant" });
+      return;
     }
-    section.scrollIntoView({
-      behavior: reduced.matches ? "instant" : "smooth",
-    });
+    if (!home) return;
+    if (hash === "#library") {
+      hash = "#guides";
+      history.replaceState(null, "", hash);
+    }
+    const section = document.getElementById(hash.slice(1));
+    if (section?.matches("main>section"))
+      section.scrollIntoView({ behavior: "instant" });
   }
   document.addEventListener("click", (e) => {
     const link = (e.target as Element).closest<HTMLAnchorElement>("a[href]");
@@ -237,8 +227,12 @@ if ($("#hero")) {
       e.shiftKey ||
       e.altKey ||
       link.origin !== location.origin ||
-      link.pathname !== "/" ||
-      !document.getElementById(link.hash.slice(1))?.matches("main>section")
+      link.pathname !== location.pathname ||
+      !(
+        link.hash === "#top" ||
+        (home &&
+          document.getElementById(link.hash.slice(1))?.matches("main>section"))
+      )
     )
       return;
     e.preventDefault();

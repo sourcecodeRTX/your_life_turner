@@ -24,7 +24,6 @@ type Dashboard = {
 let db: Dashboard,
   stats: Row[] = [],
   range = 30,
-  active = "Posts",
   leave: (() => Promise<boolean>) | null = null;
 const esc = (v: unknown = "") =>
   String(v ?? "")
@@ -49,7 +48,15 @@ const status = (p: Post) =>
       : p.publish > Date.now()
         ? "Scheduled"
         : "Published";
-const pages = ["Posts", "New post", "Enquiries", "Settings"];
+const views = {
+  posts: ["Posts", posts],
+  new: ["New post", editor],
+  enquiries: ["Enquiries", inbox],
+  settings: ["Settings", settings],
+  overview: ["Overview", overview],
+  audit: ["Audit", audit],
+} as const;
+const pages = ["posts", "new", "enquiries", "settings"] as const;
 
 function say(msg: string) {
   notice.textContent = msg;
@@ -83,6 +90,7 @@ window.onunhandledrejection = (e) => {
   say(e.reason?.message || "Unable to complete this action.");
 };
 function login() {
+  navigation++;
   disposeEditor?.();
   leave = null;
   out.hidden = true;
@@ -91,7 +99,7 @@ function login() {
   f.onsubmit = async (e) => {
     e.preventDefault();
     await request("login", Object.fromEntries(new FormData(f)));
-    await show("Posts");
+    await restoreView();
   };
 }
 out.onclick = async () => {
@@ -111,37 +119,85 @@ function resetIdleTimer() {
     }
   }, 1800000);
 }
-async function show(name: string) {
+type AdminEntry = { view: string; index: number };
+let current: AdminEntry = { view: "", index: 0 };
+
+function recordView(view: string, index?: number) {
+  const push = index === undefined && view !== current.view;
+  current = { view, index: index ?? current.index + Number(push) };
+  if (push) history.pushState(current, "", "#" + view);
+  else history.replaceState(current, "", "#" + view);
+}
+
+function restoreView() {
+  const view = location.hash.slice(1) || "posts";
+  // Give a direct editor link a Posts entry, but don't add entries on reload.
+  if (!history.state && view !== "posts") {
+    recordView("posts", 0);
+    return show(view);
+  }
+  return show(view, history.state?.index ?? 0);
+}
+
+window.addEventListener("popstate", (event) => {
+  if (out.hidden) return;
+  const view = location.hash.slice(1) || "posts";
+  const index = event.state?.index ?? current.index + 1;
+  if (view === current.view && index === current.index) {
+    navigation++;
+    return;
+  }
+  void show(view, index);
+});
+
+async function show(view: string, index?: number) {
   const requestId = ++navigation;
-  if (leave && !(await leave())) return;
-  leave = null;
-  say("");
-  active = name;
-  const result = await Promise.all([api("state"), api("stats?days=" + range)]);
+  if (leave && !(await leave())) {
+    // A Back/Forward traversal has already moved the browser pointer.
+    if (index !== undefined && index !== current.index)
+      history.go(current.index - index);
+    return;
+  }
   if (requestId !== navigation) return;
-  [db, stats] = result;
+  const editing = /^post-[1-9]\d*$/.test(view);
+  if (!editing && !Object.hasOwn(views, view)) view = "posts";
+  const fromList = editing && index === undefined && $("#rows");
+  const panel = $("#panel");
+  if (panel) panel.inert = true;
+  const [data, metrics]: [Dashboard, Row[]] = await Promise.all([
+    fromList ? db : api("state"),
+    view === "posts" || view === "overview" ? api("stats?days=" + range) : [],
+  ]).finally(() => {
+    if (panel) panel.inert = false;
+  });
+  if (requestId !== navigation) return;
+  const post = editing
+    ? data.posts.find((p) => !p.trash && p.id === Number(view.slice(5)))
+    : undefined;
+  if (editing && !post) view = "posts";
+  disposeEditor?.();
+  leave = null;
+  db = data;
+  stats = metrics;
+  recordView(view, index);
+  say(editing && !post ? "This post is no longer available." : "");
+  const page = post ? "posts" : (view as keyof typeof views);
+  const [name, render] = views[page];
   out.hidden = false;
-  root.innerHTML = `<nav class="dashboardNav" aria-label="Dashboard">${pages.map((v) => `<button aria-pressed="${name === v}">${v}</button>`).join("")}</nav>
-  <div id="panel"><h1>${esc(name)}</h1><div id="view"></div></div>`;
+  root.innerHTML = `<nav class="dashboardNav" aria-label="Dashboard">${pages.map((key) => `<button aria-pressed="${page === key}">${views[key][0]}</button>`).join("")}</nav>
+  <div id="panel"><h1>${name}</h1><div id="view"></div></div>`;
   all(".dashboardNav button").forEach(
-    (b) => (b.onclick = () => show(b.innerText)),
+    (b, i) => (b.onclick = () => show(pages[i])),
   );
-  if (name === "Settings" && db.missing.length)
+  if (view === "settings" && db.missing.length)
     $("#panel").insertAdjacentHTML(
       "afterbegin",
       '<p class="warning">Missing configuration · ' +
         esc(db.missing.join(", ")) +
         "</p>",
     );
-  const routes: Record<string, () => void> = {
-    Posts: posts,
-    "New post": () => editor(),
-    Enquiries: inbox,
-    Settings: settings,
-    Overview: overview,
-    Audit: audit,
-  };
-  routes[name]();
+  if (post) editor(post);
+  else render();
 }
 const sum = (rows: Row[], key: string) =>
   rows.reduce((a, v) => a + Number(v[key]), 0);
@@ -194,8 +250,10 @@ function overview() {
   for (const n of [7, 30, 90])
     $("#days" + n).onclick = async () => {
       range = n;
-      stats = await api("stats?days=" + n);
-      if (active === "Overview") overview();
+      const result = await api("stats?days=" + n);
+      if (current.view !== "overview" || range !== n) return;
+      stats = result;
+      overview();
     };
 }
 function posts() {
@@ -243,7 +301,7 @@ function posts() {
       if (p.trash) {
         $("#r" + p.id).onclick = async () => {
           await api("post", { post: p, action: "restore" });
-          await show(active);
+          await show(current.view);
         };
         $("#d" + p.id).onclick = async () => {
           const confirm = prompt(
@@ -251,18 +309,18 @@ function posts() {
           );
           if (confirm !== null) {
             await api("post", { post: p, action: "delete", confirm });
-            await show(active);
+            await show(current.view);
           }
         };
       } else {
-        $("#e" + p.id).onclick = () => editor(p);
+        $("#e" + p.id).onclick = () => show("post-" + p.id);
         $("#t" + p.id).onclick = () => tools(p);
       }
     });
   }
   input.oninput = filter.onchange = sort.onchange = list;
   list();
-  $("#metrics").onclick = () => show("Overview");
+  $("#metrics").onclick = () => show("overview");
   $("#rows").onchange = () => ($("#bulk").hidden = !$("#rows input:checked"));
   for (const a of ["Publish", "Draft", "Trash", "Restore"])
     $("#" + a).onclick = async () => {
@@ -273,7 +331,7 @@ function posts() {
       if (confirm(a + " " + selected.length + " guides?")) {
         for (const post of selected)
           await api("post", { post, action: a.toLowerCase() });
-        await show(active);
+        await show(current.view);
       }
     };
 }
@@ -445,6 +503,12 @@ function editor(original?: Post) {
         action,
       });
       Object.assign(post, result);
+      if (
+        current.view === "new" &&
+        location.hash === "#new" &&
+        saving.isConnected
+      )
+        recordView("post-" + post.id, current.index);
       refresh();
       saving.textContent = dirty
         ? "Unsaved changes"
@@ -615,7 +679,6 @@ function editor(original?: Post) {
     }
     if (!(await save(false)) && !confirm("Discard unsaved changes?"))
       return false;
-    disposeEditor?.();
     return true;
   };
 }
@@ -759,7 +822,7 @@ function settings() {
             `<label>${esc(k === "analytics" ? "Analytics (consent asks readers first)" : k === "whatsapp" ? "WhatsApp with country code, digits only" : k)}${k === "analytics" ? '<select name="analytics">' + options(["off", "consent"], v) + "</select>" : '<input name="' + k + '" value="' + esc(v) + '">'}</label>`,
         )
         .join("")}<button class="btn">Save settings</button></form>`;
-  $("#audit").onclick = () => show("Audit");
+  $("#audit").onclick = () => show("audit");
   const f = $<HTMLFormElement>("form");
   f.onsubmit = async (e) => {
     e.preventDefault();
@@ -778,7 +841,7 @@ function settings() {
     } finally {
       submit.disabled = false;
     }
-    await show(active);
+    await show(current.view);
     say("Settings saved.");
   };
 }
@@ -792,7 +855,7 @@ function audit() {
 }
 request("admin/session")
   .then((v) => {
-    if (v.signed) return show("Posts");
+    if (v.signed) return restoreView();
     login();
     say(v.warning || "");
   })
