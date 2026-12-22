@@ -27,19 +27,38 @@ const page = async (options) => {
 try {
   const p = await page({});
   assert.equal(await p.locator("#language,link[hreflang]").count(), 0);
+  async function checkProgress() {
+    assert.equal(await p.locator("#progress").count(), 1);
+    await p.waitForFunction(() => {
+      const rect = document.querySelector(".prose")?.getBoundingClientRect();
+      const doc = document.documentElement;
+      const fraction = rect
+        ? (innerHeight - rect.top) / rect.height
+        : scrollY / Math.max(1, doc.scrollHeight - doc.clientHeight);
+      const bar = document.querySelector("#progress").getBoundingClientRect();
+      return (
+        Math.abs(
+          bar.width - doc.clientWidth * Math.max(0, Math.min(1, fraction)),
+        ) < 1
+      );
+    });
+  }
   async function returnToTop() {
-    await p.locator('footer a[href="#top"]').click();
-    assert(
-      await p.evaluate(
-        () => scrollY === 0 && !document.querySelector("#top.nav-hidden"),
-      ),
+    const arrow = p.locator('footer a[href="#top"]');
+    await arrow.scrollIntoViewIfNeeded();
+    await checkProgress();
+    await arrow.click();
+    await p.waitForFunction(
+      () => scrollY === 0 && !document.querySelector("#top.nav-hidden"),
     );
+    await checkProgress();
   }
   const scrollTo = async (y) => {
     await p.evaluate((y) => window.scrollTo(0, y), y);
     await p.waitForFunction((y) => scrollY === y, y);
   };
   await scrollTo(360);
+  await checkProgress();
   await p.waitForSelector("#top.nav-hidden", { state: "attached" });
   await scrollTo(358);
   await p.waitForSelector("#top:not(.nav-hidden)");
@@ -189,6 +208,8 @@ try {
       .then((t) => t.toLowerCase()),
     "ai prompts",
   );
+  await scrollTo(480);
+  await checkProgress();
   await returnToTop();
   const pdf = await p.request.get(await p.getAttribute(".download", "href"));
   assert.match(pdf.headers()["content-type"], /application\/pdf/);
@@ -196,8 +217,27 @@ try {
   const setup = await p.request.get("/blog/table/setup.txt");
   assert.match(setup.headers()["content-disposition"], /attachment/);
   assert.match(await setup.text(), /Quick replies/);
+  await p.goto("/menu");
+  await returnToTop();
+  await p.click('#nav a[href="/#workflows"]');
+  await p.waitForURL("**/#workflows");
+  await p.waitForFunction(
+    () =>
+      Math.abs(
+        document.querySelector("#workflows").getBoundingClientRect().top -
+          document.querySelector("#top").offsetHeight,
+      ) < 2,
+  );
+  await checkProgress();
   await p.goto("/#library");
   await p.waitForURL("**/#guides");
+  await p.waitForFunction(
+    () =>
+      Math.abs(
+        document.querySelector("#guides").getBoundingClientRect().top -
+          document.querySelector("#top").offsetHeight,
+      ) < 2,
+  );
   await p
     .locator("#workflows")
     .evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
@@ -227,6 +267,18 @@ try {
     assert.match(await panel.innerText(), /Without n8n/);
     assert.equal(await panel.locator(".node:visible").count(), 4);
     assert.equal(await panel.locator(".wire:visible").count(), 3);
+    assert(
+      await panel.locator(".wire:visible").evaluateAll((wires) =>
+        wires.every((wire) => {
+          const dot = getComputedStyle(wire, "::after");
+          return (
+            dot.rotate === "none" &&
+            dot.borderRadius === "50%" &&
+            dot.width === dot.height
+          );
+        }),
+      ),
+    );
     await nodes.last().click();
     assert.equal(
       await detail.textContent(),
