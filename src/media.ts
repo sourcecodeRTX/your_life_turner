@@ -35,7 +35,10 @@ export function https(value: string) {
     return "";
   }
 }
+export const coverUrl = (path: string) =>
+  /^\/art2\/\d+\.jpg$/.test(path) ? path : path + "-480.webp";
 export function downloadUrl(value = "") {
+  if (/^\/guides\/[a-z0-9-]+\.pdf$/.test(value)) return value;
   return value.startsWith("/media/") && pdfKey.test(value.slice(7))
     ? value
     : https(value);

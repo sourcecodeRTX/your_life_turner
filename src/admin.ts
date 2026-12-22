@@ -1,15 +1,8 @@
 import { compose } from "./composer";
-import {
-  downloadUrl,
-  videoKey,
-  pdfKey,
-  posterKey,
-  VIDEO_LIMIT,
-  PDF_LIMIT,
-} from "./media";
+import { coverUrl, https, VIDEO_LIMIT, PDF_LIMIT } from "./media";
 import { $, all } from "./base";
 import {
-  languages,
+  introduction,
   categories,
   MAX_MEDIA_BYTES,
   type Post,
@@ -23,7 +16,6 @@ type Row = Record<string, any>;
 type Dashboard = {
   posts: Post[];
   inbox: Row[];
-  media: Row[];
   audit: Row[];
   settings: Site;
   missing: string[];
@@ -33,7 +25,6 @@ let db: Dashboard,
   stats: Row[] = [],
   range = 30,
   active = "Posts",
-  timer: number,
   leave: (() => Promise<boolean>) | null = null;
 const esc = (v: unknown = "") =>
   String(v ?? "")
@@ -58,7 +49,7 @@ const status = (p: Post) =>
       : p.publish > Date.now()
         ? "Scheduled"
         : "Published";
-const pages = ["Posts", "New post", "Media", "Enquiries", "Settings"];
+const pages = ["Posts", "New post", "Enquiries", "Settings"];
 
 function say(msg: string) {
   notice.textContent = msg;
@@ -93,7 +84,6 @@ window.onunhandledrejection = (e) => {
 };
 function login() {
   disposeEditor?.();
-  clearTimeout(timer);
   leave = null;
   out.hidden = true;
   root.innerHTML = `<form class="card pad login"><h1>Owner sign in</h1><label>Email<input autocomplete="username" type="email" name="email" required></label><label>Password<input type="password" autocomplete="current-password" name="password" required></label><label>Authenticator code<input inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" name="code" required></label><button class="btn">Sign in</button></form>`;
@@ -125,7 +115,6 @@ async function show(name: string) {
   const requestId = ++navigation;
   if (leave && !(await leave())) return;
   leave = null;
-  clearTimeout(timer);
   say("");
   active = name;
   const result = await Promise.all([api("state"), api("stats?days=" + range)]);
@@ -147,7 +136,6 @@ async function show(name: string) {
   const routes: Record<string, () => void> = {
     Posts: posts,
     "New post": () => editor(),
-    Media: media,
     Enquiries: inbox,
     Settings: settings,
     Overview: overview,
@@ -245,11 +233,7 @@ function posts() {
           (p) => `<div class="postRow">
       <input type="checkbox" aria-label="Select ${esc(p.slug)}" value="${p.id}">
       <div>${p.trash ? esc(p.translations.en.title) : `<button id="e${p.id}">${esc(p.translations.en.title) || "Untitled"}</button>`}
-      <small>${esc(p.category)} · ${date(p.publish || p.updated)} IST · ${Object.keys(
-        p.translations,
-      )
-        .map((l) => esc(l))
-        .join(" / ")}</small></div>
+      <small>${esc(p.category)} · ${date(p.publish || p.updated)} IST</small></div>
       <span class="postStatus">${status(p)}${p.featured ? " · Featured" : ""}</span>
       ${p.trash ? btn("r" + p.id, "Restore") + btn("d" + p.id, "Delete forever") : btn("t" + p.id, "Share & stats")}
       </div>`,
@@ -323,12 +307,6 @@ function tools(p: Post) {
 }
 function editor(original?: Post) {
   window.scrollTo({ top: 0, behavior: "instant" });
-  const empty = () => ({
-    title: "",
-    excerpt: "",
-    status: "Draft",
-    blocks: [] as Block[],
-  });
   const post: Post = original
     ? structuredClone(original)
     : {
@@ -339,56 +317,135 @@ function editor(original?: Post) {
         publish: null,
         updated: 0,
         trash: null,
-        translations: { en: { ...empty(), status: "Ready" } },
+        translations: {
+          en: { title: "", excerpt: "", blocks: [], status: "Ready" },
+        },
       };
-  let lang = "en",
-    dirty = false,
-    customSlug = !!original && !post.slug.startsWith("draft-"),
-    writer: ReturnType<typeof compose> | undefined;
-  let target = status(post),
-    schedule =
-      target === "Scheduled"
-        ? new Date(post.publish! + 19800000).toISOString().slice(0, 16)
-        : "";
-  let pending: Promise<boolean> | undefined;
+  const t = post.translations.en;
+  let cover = t.blocks.find((b) => b.type === "cover"),
+    pdf = t.blocks.find((b) => b.type === "download"),
+    body = t.blocks.filter((b) => b.type !== "cover" && b.type !== "download");
+  // Bring legacy introductions into the same editable document.
+  const intro = introduction(t);
+  if (intro) body.unshift({ type: "paragraph", text: intro });
+  t.excerpt = "";
+  let dirty = false,
+    busy = false,
+    timer: number;
+  const scheduled = status(post) === "Scheduled";
+  $("#panel").innerHTML = `<div class="composer">
+    <div class="composeBar">
+      <span id="saving" role="status">${status(post)}</span>
+      <select aria-label="Category" id="category">${options([...new Set([...categories, post.category])], post.category)}</select>
+      <select aria-label="Status" id="status">${options(scheduled ? ["Draft", "Published", "Scheduled"] : ["Draft", "Published"], status(post))}</select>
+      ${btn("previewPost", "Preview")}${btn("publish", "Save", false)}
+    </div>
+    <label class="feature"><input type="checkbox" id="featured" ${post.featured ? "checked" : ""}>Feature on Landing Page (#guides)</label>
+    <textarea rows="1" id="title" aria-label="Title" placeholder="Post title">${esc(t.title)}</textarea>
+    <div class="attachments">
+      <div><strong>9:16 Thumbnail</strong>
+        <div class="attachment"><img class="thumbPreview" hidden alt="">
+        <div>${btn("thumbnail", "Choose image")} ${btn("removeCover", "Remove")}
+        <small>JPG, PNG or WebP</small></div></div>
+        <input hidden type="file" id="coverFile" accept="${accept.image}">
+      </div>
+      <div><strong>Guide PDF</strong>
+        <div class="attachment">${btn("pdfGuide", "Upload PDF")} ${btn("removePdf", "Remove")}</div>
+        <input hidden type="file" id="pdfFile" accept="${accept.download}">
+        <small id="pdfName"></small>
+        <input type="url" id="pdfLink" aria-label="HTTPS PDF link" placeholder="Or paste an HTTPS PDF link">
+      </div>
+    </div>
+    <strong>Post Content</strong>
+    <div class="toolbar" role="toolbar" aria-label="Formatting">
+      ${[
+        ["bold", "Bold", "B"],
+        ["italic", "Italic", "I"],
+        ["heading", "Heading"],
+        ["bullet", "Bullet list", "• List"],
+        ["link", "Link"],
+        ["image", "Insert image", "Image"],
+      ]
+        .map(
+          ([id, label, short]) =>
+            `<button id="${id}" aria-label="${label}" title="${label}">${short || label}</button>`,
+        )
+        .join("")}
+      <input hidden type="file" id="inlineFile" accept="${accept.image}">
+    </div><div id="canvas"></div>
+    <dialog id="preview">${btn("desktop", "Desktop")}${btn("mobile", "Mobile")}${btn("close", "Close")}<iframe title="Guide preview" sandbox="allow-same-origin"></iframe></dialog>
+  </div>`;
+  const input = (id: string) => $<HTMLInputElement>("#" + id);
+  const saving = $("#saving"),
+    statusField = $<HTMLSelectElement>("#status");
+  const refresh = () => {
+    $("#publish").textContent =
+      statusField.value === "Draft"
+        ? "Save draft"
+        : statusField.value === "Scheduled"
+          ? "Save scheduled"
+          : status(post) === "Published"
+            ? "Update"
+            : "Publish";
+  };
+  refresh();
   function changed() {
     dirty = true;
     clearTimeout(timer);
-    $("#saving").textContent = "Unsaved changes";
-    if (target === "Draft" && !post.publish)
-      timer = window.setTimeout(() => save(false), 1500);
+    saving.textContent = "Unsaved changes";
+    if (!post.publish && statusField.value === "Draft" && t.title.trim())
+      timer = window.setTimeout(() => save(false), 1800);
   }
-  async function persist(explicit: boolean) {
-    const publishing = explicit && target !== "Draft";
-    const when =
-      target === "Scheduled" ? Date.parse(schedule + "+05:30") : null;
-    if (
-      publishing &&
-      (!post.translations.en.title.trim() ||
-        !post.slug ||
-        post.slug.startsWith("draft-"))
-    ) {
-      say("Enter an English title and slug.");
+  function lock(value: boolean) {
+    busy = value;
+    for (const el of all<HTMLButtonElement>(
+      ".composer button, .composer input, .composer select",
+    ))
+      el.disabled = value;
+  }
+  const link = input("pdfLink");
+  let updateCoverAlt = !cover?.alt || cover.alt === t.title;
+  function sync() {
+    if (link.value && !https(link.value.trim())) {
+      link.setCustomValidity("Use a valid HTTPS link.");
+      link.reportValidity();
       return false;
     }
-    if (publishing && target === "Scheduled" && (!when || when <= Date.now())) {
-      say("Choose a future date and time in IST.");
+    if (cover && (updateCoverAlt || !cover.alt?.trim()))
+      cover.alt = t.title.trim() || "Guide thumbnail";
+    t.blocks = [...(cover ? [cover] : []), ...(pdf ? [pdf] : []), ...body];
+    return true;
+  }
+  async function save(explicit: boolean) {
+    clearTimeout(timer);
+    if (busy) return false;
+    if (!explicit && (!dirty || post.publish || statusField.value !== "Draft"))
+      return !dirty;
+    if (!t.title.trim()) {
+      if (explicit) {
+        say("Enter a title.");
+        input("title").focus();
+      }
       return false;
     }
-    const saving = $("#saving");
+    if (!sync()) return false;
+    const action =
+      statusField.value === "Draft"
+        ? "draft"
+        : statusField.value === "Scheduled"
+          ? "save"
+          : "publish";
+    lock(true);
     saving.textContent = "Saving…";
     dirty = false;
     say("");
     try {
       const result = await api("post", {
-        post: { ...post, publish: when },
-        action: publishing ? "publish" : "draft",
+        post: { ...post, publish: action === "publish" ? null : post.publish },
+        action,
       });
-      post.id = result.id;
-      post.updated = result.updated;
-      post.publish = result.publish;
-      if (!dirty) post.slug = result.slug;
-      if (result.publish) customSlug = true;
+      Object.assign(post, result);
+      refresh();
       saving.textContent = dirty
         ? "Unsaved changes"
         : "Saved · " + status(post);
@@ -398,247 +455,152 @@ function editor(original?: Post) {
       saving.textContent = "Save failed";
       say((error as Error).message);
       return false;
+    } finally {
+      lock(false);
     }
   }
-  async function save(explicit: boolean) {
-    while (pending) await pending;
-    clearTimeout(timer);
-    if (!explicit && (!dirty || post.publish || target !== "Draft"))
-      return !dirty;
-    pending = persist(explicit);
-    const ok = await pending;
-    pending = undefined;
-    return ok;
+  $("#publish").onclick = () => save(true);
+  input("title").oninput = () => {
+    if (cover && updateCoverAlt) cover.alt = input("title").value.trim();
+    t.title = input("title").value;
+    changed();
+  };
+  statusField.onchange = () => {
+    refresh();
+    changed();
+  };
+  input("category").onchange = () => {
+    post.category = input("category").value;
+    changed();
+  };
+  input("featured").onchange = () => {
+    const field = input("featured");
+    if (
+      field.checked &&
+      db.posts.filter((p) => p.id !== post.id && p.featured).length >= 6
+    ) {
+      field.checked = false;
+      return say("Unfeature another guide first. Only six can be featured.");
+    }
+    post.featured = Number(field.checked);
+    changed();
+  };
+  function attachments() {
+    const img = $<HTMLImageElement>(".thumbPreview");
+    img.hidden = $("#removeCover").hidden = !cover;
+    if (cover?.image) {
+      img.src = coverUrl(cover.image);
+      img.alt = cover.alt || t.title;
+    }
+    $("#thumbnail").textContent = cover ? "Replace" : "Choose image";
+    $("#pdfGuide").textContent = pdf ? "Replace" : "Upload PDF";
+    $("#removePdf").hidden = !pdf;
+    link.hidden = !!pdf && !https(pdf.url || "");
+    link.value = link.hidden ? "" : pdf?.url || "";
+    link.setCustomValidity("");
+    $("#pdfName").textContent = link.hidden ? pdf?.text || "" : "Up to 5 MB";
   }
+  attachments();
+  $("#removeCover").onclick = () => {
+    cover = undefined;
+    attachments();
+    changed();
+  };
+  $("#removePdf").onclick = () => {
+    pdf = undefined;
+    attachments();
+    changed();
+  };
+  link.oninput = () => {
+    link.setCustomValidity("");
+    pdf = link.value.trim()
+      ? { type: "download", url: link.value.trim(), text: "Guide PDF" }
+      : undefined;
+    $("#removePdf").hidden = !pdf;
+    changed();
+  };
+  const canvas = compose($("#canvas"), body, (blocks) => {
+    body = blocks;
+    changed();
+  });
+  for (const [id, command] of Object.entries(canvas.commands))
+    $("#" + id).onclick = command;
+  for (const [button, field] of [
+    ["thumbnail", "coverFile"],
+    ["pdfGuide", "pdfFile"],
+    ["image", "inlineFile"],
+  ]) {
+    const picker = input(field);
+    $("#" + button).onclick = () => picker.click();
+    picker.onchange = async () => {
+      const file = picker.files?.[0];
+      if (!file || busy) return;
+      picker.value = "";
+      if (!picker.accept.split(",").includes(file.type))
+        return say("Choose a supported file type.");
+      lock(true);
+      say("");
+      saving.textContent = "Uploading…";
+      try {
+        const alt = t.title.trim() || file.name;
+        const { id } = await upload(file, alt);
+        const path = "/media/" + id;
+        if (field === "pdfFile")
+          pdf = { type: "download", url: path, text: file.name };
+        else if (field === "coverFile") {
+          updateCoverAlt = true;
+          cover = { type: "cover", image: path, text: "", alt: t.title.trim() };
+        } else
+          canvas.insert({
+            type: "image",
+            image: path,
+            text: "",
+            alt: file.name,
+          });
+        attachments();
+        changed();
+      } catch (error) {
+        saving.textContent = "Upload failed";
+        say((error as Error).message);
+      } finally {
+        lock(false);
+      }
+    };
+  }
+  const preview = $<HTMLDialogElement>("#preview"),
+    frame = $<HTMLIFrameElement>("iframe", preview);
+  $("#previewPost").onclick = async () => {
+    if (!sync()) return;
+    frame.width = "1280";
+    frame.srcdoc =
+      '<!doctype html><html lang="en"><head><link rel="stylesheet" href="/theme.css"></head><body>' +
+      (await api("preview", { post })) +
+      "</body></html>";
+    preview.showModal();
+  };
+  $("#mobile").onclick = () => (frame.width = "390");
+  $("#desktop").onclick = () => (frame.width = "1280");
+  $("#close").onclick = () => preview.close();
   const warn = (e: BeforeUnloadEvent) => {
-    if (dirty || pending) e.preventDefault();
+    if (dirty || busy) e.preventDefault();
   };
   window.addEventListener("beforeunload", warn);
   disposeEditor = () => {
+    clearTimeout(timer);
     window.removeEventListener("beforeunload", warn);
-    writer?.destroy();
+    canvas.destroy();
     disposeEditor = undefined;
   };
   leave = async () => {
+    if (busy) {
+      say("Wait for the current save or upload to finish.");
+      return false;
+    }
     if (!(await save(false)) && !confirm("Discard unsaved changes?"))
       return false;
     disposeEditor?.();
     return true;
   };
-  function render() {
-    writer?.destroy();
-    const t = post.translations[lang] || empty();
-    const update = () => {
-      post.translations[lang] = t;
-      changed();
-    };
-    $("#panel").innerHTML = `<div class="composer">
-      <div class="composeBar">
-        <select aria-label="Language" id="locale">${Object.entries(languages)
-          .map(
-            ([l, name]) =>
-              `<option value="${l}" ${l === lang ? "selected" : ""}>${name}</option>`,
-          )
-          .join("")}</select>
-        <span id="saving" role="status">${dirty ? "Unsaved changes" : status(post)}</span>
-        ${btn("previewPost", "Preview")}${btn("publish", "Save", false)}
-      </div>
-      <textarea rows="1" id="title" aria-label="Title" placeholder="Post title">${esc(t.title)}</textarea>
-      <div class="controls">
-      <label>URL slug<input id="slug" value="${post.slug.startsWith("draft-") ? "" : esc(post.slug)}" placeholder="post-title"></label>
-      <label>Category<select id="category">${options(categories, post.category)}</select></label>
-      <label>Status<select id="status">${options(["Draft", "Published", "Scheduled"], target)}</select></label>
-      <label id="dateField">Publish at (IST)<input type="datetime-local" id="when" value="${esc(schedule)}"></label>
-      </div>
-      ${lang === "en" ? "" : `<div class="actions">${btn("duplicate", "Copy English")}<select id="state" aria-label="Translation status">${options(["Draft", "Ready"], t.status)}</select></div>`}
-      <details><summary>Summary &amp; level</summary><label>Introduction<textarea id="excerpt">${esc(t.excerpt)}</textarea></label><label>Level<input id="level" value="${esc(post.level)}"></label></details>
-      <label class="feature"><input type="checkbox" id="featured" ${post.featured ? "checked" : ""}> Feature on Landing Page (#guides)</label>
-      <small>Choose up to three. Published guides appear newest first. Leave all unchecked to show the latest three.</small>
-      <div id="helpers"></div>
-      <div class="toolbar" role="toolbar" aria-label="Formatting">
-      ${[
-        ["undo", "Undo", "↶"],
-        ["redo", "Redo", "↷"],
-        ["bold", "Bold", "B"],
-        ["italic", "Italic", "I"],
-        ["heading", "Heading"],
-        ["bullet", "Bullet list", "• List"],
-        ["link", "Link"],
-        ["image", "Insert image", "Image"],
-        ["download", "Attach downloadable guide / PDF", "Guide / PDF"],
-        ["video", "Insert short video reel", "Reel"],
-      ]
-        .map(
-          ([id, label, short]) =>
-            `<button id="${id}" aria-label="${label}" title="${label}">${short || label}</button>`,
-        )
-        .join("")}
-      <select id="extra" aria-label="More tools"><option value="">More</option>${options(["step", "prompt", "checklist", "callout", "faq", "divider", "cta", "cover"])}</select>
-      </div><div id="canvas"></div>
-      <dialog id="pick"></dialog>
-      <dialog id="preview">${btn("desktop", "Desktop")}${btn("mobile", "Mobile")}${btn("close", "Close")}<iframe title="Guide preview" sandbox="allow-same-origin"></iframe></dialog>
-    </div>`;
-    const input = (id: string) => $<HTMLInputElement>("#" + id);
-    const bind = (id: string, fn: (v: string) => void) => {
-      const el = input(id);
-      if (el)
-        el.oninput = () => {
-          fn(el.value);
-          update();
-        };
-    };
-    const slugify = (v: string) =>
-      v
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-|-$/g, "");
-    bind("title", (v) => {
-      t.title = v;
-      if (lang === "en" && !customSlug)
-        post.slug = input("slug").value = slugify(v);
-    });
-    bind("slug", (v) => {
-      customSlug = !!v;
-      post.slug = input("slug").value = v
-        .toLowerCase()
-        .replace(/[^a-z0-9-]/g, "-");
-    });
-    input("featured").onchange = () => {
-      if (
-        input("featured").checked &&
-        db.posts.filter((p) => p.id !== post.id && p.featured).length >= 3
-      ) {
-        input("featured").checked = false;
-        return say(
-          "Unfeature another guide first. Only three can be featured.",
-        );
-      }
-      post.featured = Number(input("featured").checked);
-      changed();
-    };
-    bind("category", (v) => (post.category = v));
-    bind("level", (v) => (post.level = v));
-    bind("excerpt", (v) => (t.excerpt = v));
-    bind("when", (v) => (schedule = v));
-    bind("state", (v) => (t.status = v));
-    const refresh = () => {
-      $("#dateField").hidden = target !== "Scheduled";
-      $("#publish").textContent =
-        target === "Draft"
-          ? "Save draft"
-          : target === "Scheduled"
-            ? "Schedule"
-            : status(post) === "Published"
-              ? "Update"
-              : "Publish";
-    };
-    refresh();
-    bind("status", (v) => {
-      target = v;
-      refresh();
-    });
-    $("#publish").onclick = async () => {
-      if (await save(true)) refresh();
-    };
-    $("#locale").onchange = () => {
-      lang = input("locale").value;
-      render();
-    };
-    if (lang !== "en")
-      $("#duplicate").onclick = () => {
-        if (
-          (t.title || t.blocks.length) &&
-          !confirm("Replace this translation?")
-        )
-          return;
-        post.translations[lang] = {
-          ...structuredClone(post.translations.en),
-          status: "Draft",
-        };
-        changed();
-        render();
-      };
-    const preview = $<HTMLDialogElement>("#preview"),
-      frame = $<HTMLIFrameElement>("iframe", preview);
-    $("#previewPost").onclick = async () => {
-      if (!post.translations[lang]) return say("Write this translation first.");
-      frame.width = "1280";
-      frame.srcdoc =
-        '<!doctype html><html lang="' +
-        lang +
-        '"><head><link rel="stylesheet" href="/theme.css"></head><body>' +
-        (await api("preview", { post, lang })) +
-        "</body></html>";
-      preview.showModal();
-    };
-    $("#mobile").onclick = () => (frame.width = "390");
-    $("#desktop").onclick = () => (frame.width = "1280");
-    $("#close").onclick = () => preview.close();
-
-    const canvas = (writer = compose(
-      $("#canvas"),
-      t.blocks,
-      (blocks) => {
-        t.blocks = blocks;
-        helpers();
-        update();
-      },
-      (block, pos) => pick(canvas, block, pos),
-    ));
-    // Resolve positions from the current ProseMirror document, including after undo.
-    function helpers() {
-      const cover = canvas.embeds("cover")[0]?.block;
-      const pdf = canvas.embeds("download")[0]?.block;
-      const steps = canvas.embeds("step");
-      const prompt = canvas.embeds("prompt")[0]?.block;
-      $("#helpers").innerHTML = `<div class="guideTools">
-        <div>${btn("thumbnail", "9:16 Reel Thumbnail")}${cover?.image ? `<img class="thumbPreview" src="${esc(cover.image)}-480.webp" alt="${esc(cover.alt)}"/>` : ""}</div>
-        <div>${btn("pdfGuide", "PDF Guide")}<small>${esc(pdf?.text || "Upload, choose from Media or paste an HTTPS link")}</small></div>
-        <div>${btn("setupStep", "Brief Setup Steps · Add")}${steps.map(({ block }, idx) => btn("step" + idx, idx + 1 + ". " + block.text.slice(0, 45))).join("")}</div>
-        <div>${btn("copyPrompt", "Copyable Prompt")}<small>${esc(prompt?.text.slice(0, 90))}</small></div>
-      </div>`;
-      for (const [id, type] of [
-        ["thumbnail", "cover"],
-        ["pdfGuide", "download"],
-        ["copyPrompt", "prompt"],
-      ]) {
-        $("#" + id).onclick = () => {
-          const found = canvas.embeds(type)[0];
-          pick(
-            canvas,
-            found?.block || {
-              type,
-              text: type === "download" ? "Open / Download PDF Guide" : "",
-            },
-            found?.pos,
-            true,
-          );
-        };
-      }
-      $("#setupStep").onclick = () =>
-        pick(canvas, { type: "step", text: "" }, undefined, true);
-      steps.forEach(
-        ({ block, pos }, idx) =>
-          ($("#step" + idx).onclick = () => pick(canvas, block, pos)),
-      );
-    }
-    helpers();
-    for (const [id, command] of Object.entries(canvas.commands))
-      $("#" + id).onclick = command;
-    for (const type of ["image", "download", "video"])
-      $("#" + type).onclick = () =>
-        pick(canvas, {
-          type,
-          text: type === "download" ? "Download guide" : "",
-        });
-    $("#extra").onchange = () => {
-      const type = input("extra").value;
-      input("extra").value = "";
-      if (type === "divider") canvas.insert({ type, text: "" });
-      else if (type) pick(canvas, { type, text: "" });
-    };
-  }
-  render();
 }
 function inbox() {
   $("#view").innerHTML =
@@ -702,14 +664,11 @@ async function toWebp(
     "Image exceeds 250 KB after WebP compression. Choose a smaller image.",
   );
 }
-type Kind = "image" | "download" | "video";
 const accept = {
   image: "image/png,image/jpeg,image/webp",
   video: "video/mp4,video/webm",
   download: "application/pdf",
 };
-const kindOf = (id: string): Kind =>
-  videoKey.test(id) ? "video" : pdfKey.test(id) ? "download" : "image";
 async function upload(file: File, alt: string) {
   const data = new FormData();
   data.set("alt", alt);
@@ -760,164 +719,7 @@ async function upload(file: File, alt: string) {
       bitmap.close();
     }
   }
-  const item = await api("media", data);
-  db.media.unshift(item);
-  return item;
-}
-function pick(
-  writer: ReturnType<typeof compose>,
-  block: Block,
-  pos?: number,
-  append = false,
-) {
-  const modal = $<HTMLDialogElement>("#pick"),
-    b = { ...block },
-    type = b.type;
-  const kind: Kind | undefined = ["image", "cover", "step"].includes(type)
-    ? "image"
-    : type === "download" || type === "video"
-      ? type
-      : undefined;
-  const existing = kind === "image" ? b.image : b.url;
-  const label =
-    kind === "download"
-      ? "Button label"
-      : kind === "video"
-        ? "Reel description"
-        : type === "image" || type === "cover"
-          ? "Caption"
-          : "Text";
-  const items = db.media.filter((m) => kindOf(m.id) === kind);
-  modal.innerHTML = `<form><h3>${pos === undefined ? "Insert" : "Edit"} ${esc(type === "download" ? "guide / PDF" : type === "video" ? "reel" : type)}</h3>
-  ${
-    kind
-      ? `<label>Choose from Media<select name="media"><option value="">Select a file</option>
-    ${existing?.startsWith("/examples/") ? `<option value="${esc(existing)}" selected>Worked example</option>` : ""}
-    ${items.map((m) => `<option value="/media/${esc(m.id)}" ${existing === "/media/" + m.id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select></label>
-    <label>Or upload ${kind === "image" ? "an image" : kind === "download" ? "a PDF (up to 5 MB)" : "H.264 faststart MP4 or WebM (up to 2.5 MB)"}<input type="file" accept="${accept[kind]}"></label>
-    ${kind === "download" ? `<label>Or paste an HTTPS download link<input name="url" type="url" value="${esc(existing?.startsWith("https:") ? existing : "")}"></label>` : ""}
-    ${kind === "image" ? `<label>Alternative text<input name="alt" value="${esc(b.alt)}"></label>` : ""}`
-      : ""
-  }
-  <label>${label}${kind && type !== "step" ? `<input name="text" value="${esc(b.text)}">` : `<textarea name="text">${esc(b.text)}</textarea>`}</label>
-  ${["step", "faq", "callout"].includes(type) ? `<label>Details<textarea name="detail">${esc(b.detail)}</textarea></label>` : ""}
-  <p role="alert"></p><div class="actions"><button class="btn">${pos === undefined ? "Insert" : "Apply"}</button>${btn("cancel", "Cancel")}${pos === undefined ? "" : btn("remove", "Remove")}</div></form>`;
-  const form = $<HTMLFormElement>("form", modal),
-    file = $<HTMLInputElement>("[type=file]", modal),
-    field = (name: string) => $<HTMLInputElement>("[name=" + name + "]", form);
-  $("#cancel").onclick = () => modal.close();
-  if (pos !== undefined)
-    $("#remove").onclick = () => {
-      modal.close();
-      writer.remove(pos);
-    };
-  if (kind) {
-    field("media").onchange = () => {
-      file.value = "";
-      if (field("url")) field("url").value = "";
-      if (field("alt"))
-        field("alt").value =
-          items.find((m) => "/media/" + m.id === field("media").value)?.alt ||
-          b.alt ||
-          "";
-    };
-    file.onchange = () => {
-      field("media").value = "";
-      if (field("url")) field("url").value = "";
-    };
-    if (field("url"))
-      field("url").oninput = () => {
-        field("media").value = "";
-        file.value = "";
-      };
-  }
-  form.onsubmit = async (e) => {
-    e.preventDefault();
-    const submit = $<HTMLButtonElement>("button", form);
-    submit.disabled = true;
-    try {
-      b.text = field("text").value;
-      if (field("detail")) b.detail = field("detail").value;
-      if (kind) {
-        if (kind === "download" && !b.text.trim())
-          throw Error("Add a button label.");
-        const alt = field("alt")?.value.trim() || "";
-        let src = field("media").value || field("url")?.value.trim() || "";
-        if (file.files?.length) {
-          if (!accept[kind].split(",").includes(file.files[0].type))
-            throw Error("Choose a supported file type.");
-          src = "/media/" + (await upload(file.files[0], alt)).id;
-        }
-        if (type !== "step" && !src)
-          throw Error("Choose a file or upload one.");
-        if (kind === "image") {
-          if (src && !alt) throw Error("Enter alternative text.");
-          b.image = src;
-          b.alt = alt;
-        } else {
-          if (kind === "download" && !downloadUrl(src))
-            throw Error("Use a valid HTTPS link.");
-          b.url = src;
-          if (kind === "video" && !b.text) b.text = "Guide preview";
-        }
-      }
-      if (!modal.open || !form.isConnected) return;
-      modal.close();
-      writer.insert(b, pos, append);
-    } catch (e) {
-      $("[role=alert]", form).textContent = (e as Error).message;
-    } finally {
-      submit.disabled = false;
-    }
-  };
-  modal.showModal();
-}
-function media() {
-  const used = (id: string) =>
-    [db.settings.featuredReel, db.settings.featuredReelPoster].some((value) =>
-      value.includes(id),
-    )
-      ? ["Landing reel"]
-      : db.posts
-          .filter((p) => JSON.stringify(p.translations).includes(id))
-          .map((p) => p.translations.en.title);
-  $("#view").innerHTML =
-    `<form class="controls"><label>Image, PDF or reel<input type="file" accept="${Object.values(accept).join(",")}" required></label><label>Alternative text for images<input name="alt"></label><button class="btn">Upload</button></form>
-  <p>WebP images up to 250 KB per size · PDF up to 5 MB · H.264 faststart MP4 or WebM up to 2.5 MB</p>
-  <div class="grid">${db.media
-    .map(
-      (m) => `<article class="card pad">
-    ${kindOf(m.id) === "download" ? "" : `<img class="mediaThumb" src="/media/${esc(kindOf(m.id) === "video" ? posterKey(m.id) : m.id + "-480.webp")}" alt="${esc(m.alt)}">`}
-    <a href="/media/${esc(m.id + (kindOf(m.id) === "image" ? "-1200.webp" : ""))}" target="_blank" rel="noopener"><strong>${esc(m.name)}</strong> ↗</a>
-    <p>Used in ${esc(used(m.id).join(", ") || "no posts")}</p>${btn("delete" + m.id, "Delete")}</article>`,
-    )
-    .join("")}</div>`;
-  const form = $<HTMLFormElement>("form");
-  form.onsubmit = async (e) => {
-    e.preventDefault();
-    const submit = $<HTMLButtonElement>("button", form);
-    submit.disabled = true;
-    try {
-      await upload(
-        $<HTMLInputElement>("[type=file]").files![0],
-        $<HTMLInputElement>("[name=alt]").value,
-      );
-      if (active === "Media") await show(active);
-    } finally {
-      submit.disabled = false;
-    }
-  };
-  for (const m of db.media)
-    document.getElementById("delete" + m.id)!.onclick = async () => {
-      if (used(m.id).length)
-        return say(
-          "Remove this file from Settings and all guides first, including trash.",
-        );
-      if (confirm("Delete " + m.name + "?")) {
-        await api("remove", { id: m.id });
-        await show(active);
-      }
-    };
+  return api("media", data);
 }
 function settings() {
   $("#view").innerHTML =
@@ -926,23 +728,8 @@ function settings() {
       MCP_API_TOKEN · ${db.mcp.bearer ? "Configured" : "Not set"}<br>OAuth · ${db.mcp.oauth ? "Configured" : "Unavailable"}</aside>
       <form class="card pad">
       <h3>Featured Landing Reel Video</h3>
-      <label>Choose from Media<select name="featuredReel"><option value="">Use default artwork or bundled reel</option>
-      ${db.media
-        .filter((m) => videoKey.test(m.id))
-        .map(
-          (m) =>
-            `<option value="/media/${esc(m.id)}" ${db.settings.featuredReel === "/media/" + m.id ? "selected" : ""}>${esc(m.name)}</option>`,
-        )
-        .join("")}</select></label>
-      <label>Or upload MP4 or WebM<input type="file" id="featuredFile" accept="${accept.video}"></label>
-      <label>Poster<select name="featuredReelPoster"><option value="">Use video poster</option>
-      ${db.media
-        .filter((m) => kindOf(m.id) === "image")
-        .map(
-          (m) =>
-            `<option value="${esc(m.id)}" ${db.settings.featuredReelPoster === "/media/" + m.id + "-480.webp" ? "selected" : ""}>${esc(m.name)}</option>`,
-        )
-        .join("")}</select></label>
+      <label>Upload MP4 or WebM (up to 2.5 MB)<input type="file" id="featuredFile" accept="${accept.video}"></label>
+      ${db.settings.featuredReel ? '<label class="feature"><input type="checkbox" id="removeReel"> Use the default reel instead</label>' : ""}
       <label>Reel caption<input name="featuredReelCaption" maxlength="150" value="${esc(db.settings.featuredReelCaption)}"></label>
       ${Object.entries(db.settings)
         .filter(
@@ -968,7 +755,8 @@ function settings() {
         if (!accept.video.split(",").includes(file.type))
           throw Error("Choose MP4 or WebM.");
         data.featuredReel = "/media/" + (await upload(file, "")).id;
-      }
+      } else if ($<HTMLInputElement>("#removeReel")?.checked)
+        data.featuredReel = "";
       await api("settings", data);
     } finally {
       submit.disabled = false;

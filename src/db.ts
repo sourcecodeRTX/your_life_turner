@@ -1,5 +1,5 @@
 import type { D1Database, Fetcher } from "@cloudflare/workers-types";
-import type { Post } from "./data";
+import type { Post, Translation } from "./data";
 import { site } from "../site.config";
 export type Env = {
   DB: D1Database;
@@ -25,19 +25,22 @@ export async function config(db: D1Database) {
 export async function posts(db: D1Database, admin = false) {
   const { results } = await db
     .prepare(
-      `SELECT p.*,t.lang,t.title,t.status,t.excerpt,t.blocks FROM posts p JOIN translations t ON p.id=t.post ${admin ? "" : "WHERE p.trash IS NULL AND p.publish <= ?1 AND t.status='Ready'"} ORDER BY p.publish DESC`,
+      `SELECT p.*,t.title,t.status,t.excerpt,t.blocks FROM posts p JOIN translations t ON p.id=t.post AND t.lang='en' ${admin ? "" : "WHERE p.trash IS NULL AND p.publish <= ?1 AND t.status='Ready'"} ORDER BY p.publish DESC`,
     )
     .bind(...(admin ? [] : [Date.now()]))
-    .all<any>();
-  const list = new Map<number, Post>();
-  for (const { lang, title, excerpt, status, blocks, ...p } of results) {
-    if (!list.has(p.id)) list.set(p.id, { ...p, translations: {} } as Post);
-    list.get(p.id)!.translations[lang] = {
-      title,
-      excerpt,
-      status,
-      blocks: JSON.parse(blocks),
-    };
-  }
-  return Array.from(list.values()).filter((p) => p.translations.en);
+    .all<
+      Omit<Post, "translations"> &
+        Omit<Translation, "blocks"> & { blocks: string }
+    >();
+  return results.map(({ title, excerpt, status, blocks, ...post }) => ({
+    ...post,
+    translations: {
+      en: {
+        title,
+        excerpt,
+        status,
+        blocks: JSON.parse(blocks) as Translation["blocks"],
+      },
+    },
+  }));
 }

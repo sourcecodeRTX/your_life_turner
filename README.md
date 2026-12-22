@@ -14,7 +14,7 @@ pnpm dev
 
 Open http://localhost:3000. The dev command builds the assets, applies local migrations and starts Wrangler. Restart `pnpm dev` after changing browser scripts, CSS or environment variables so Wrangler picks up the new asset manifest. The build includes a TypeScript check and dry run of the Worker.
 
-The first migration creates the tables. The second inserts nine Blog guides with prompts. The third adds the featured flag, migrates historical Blog paths and creates OAuth storage. Dates reflect the initial import. The table reservation guide includes Hinglish and Hindi. Other translations fall back to English. Worked examples are screenshots of sample data layouts. Replace them with product screenshots when available. The guide cards use 9:16 covers. About shows the configured reel, a bundled public/reels/featured.mp4 with featured.webp, or the studio illustration. The mascot and studio are original illustrations. The dial loads Three.js on demand, uses GSAP for the snap and transitions, and retains its SVG controls when WebGL is unavailable. The play icon on the first example opens the full WhatsApp conversation.
+Migration 0001 creates the tables. Migration 0002 seeds six English guides, 0003 adds the featured flag, historical Blog paths and OAuth storage, and 0004 raises the featured limit to six and upgrades the starter guides. The first four covers come directly from `public/art2`. The six companion PDFs in `public/guides` work without Blob credentials. About shows the configured reel, a bundled public/reels/featured.mp4 with featured.webp, or the studio illustration. The mascot and studio are original illustrations. The dial loads Three.js on demand, uses GSAP for the snap and transitions, and retains its SVG controls when WebGL is unavailable. The play icon on the first example opens the full WhatsApp conversation.
 
 ## Site configuration
 
@@ -69,13 +69,13 @@ pnpm run deploy
 
 ## Add a guide
 
-Select **New post** at `/admin`. Category sets the main filter tag. The guide catalog also derives topics for starter guides and filters by available media. Use the formatting toolbar to insert images, attach a PDF or HTTPS download, or add a video at the cursor. See [the owner guide](owner-guide.md) for publishing and scheduling.
+Select **New post** at `/admin`. Enter a title, choose a category and write the guide. Upload a thumbnail, a PDF or inline images directly in the editor. See [the owner guide](owner-guide.md) for publishing and scheduling.
 
 ## Upgrading an existing installation
 
-Install the locked dependencies with `pnpm install --frozen-lockfile`. Run `pnpm migrate` locally. Back up the production database, verify the DB binding and apply `pnpm exec wrangler d1 migrations apply ylt --remote` before deploying with `pnpm run deploy`. Existing installations only need 0003. Keep your current owner account. The old Worker writes posts using positional SQL, so pause editing during the upgrade. Verify an upload and both PDF actions against your Blob store.
+Install the locked dependencies with `pnpm install --frozen-lockfile`. Run `pnpm migrate` locally. Back up the production database, verify the DB binding and apply `pnpm exec wrangler d1 migrations apply ylt --remote` before deploying with `pnpm run deploy`. Apply all pending migrations. Existing installations through 0003 need only 0004. The upgrade keeps older posts and non-English rows, refreshes unmodified table and menu starters, and adds the four reel guides when their slugs are available. Owner selections take priority. Check the six featured slots after upgrading. Keep your current owner account. Verify an upload and open its PDF in a new tab.
 
-The editor uses ProseMirror in the dashboard. Each translation still stores a JSON array in `translations.blocks`. Paragraphs, headings and bullet items store plain text with optional formatting runs for bold, italic and HTTPS links. Existing step, prompt, checklist, FAQ, cover and other blocks keep their fields. Legacy reel URLs remain article links. Video and download blocks carry a URL and a plain-text label. The server validates the same data for preview and save. Hono escapes all reader-facing content. Guides without a download have a generated text file under `/blog/:slug/setup.txt`.
+The editor uses ProseMirror in the dashboard. Post reads and writes use the English row in `translations`. The `blocks` column stores a JSON array. Paragraphs, headings and bullet items store plain text with optional formatting runs for bold, italic and HTTPS links. Existing step, prompt, checklist, FAQ, cover and other blocks keep their fields. Legacy reel URLs remain article links. Video and download blocks carry a URL and a plain-text label. The server validates the same data for preview and save. Hono escapes all reader-facing content. Guides without a download have a generated text file under `/blog/:slug/setup.txt`.
 
 Image IDs keep their existing suffix-free format. Images use 480 and 1200 WebP variants capped at 250 KB each. PDF and video IDs include the extension. Video posters use the same base ID with `-480.webp`. The upload endpoint accepts the original image fields or a `file` field for a PDF (5 MB) or MP4/WebM (2.5 MB). A reel also requires its WebP poster. For broad browser support, export silent H.264 MP4, for example
 
@@ -83,7 +83,7 @@ Image IDs keep their existing suffix-free format. Images use 480 and 1200 WebP v
 ffmpeg -i input.mov -an -vf "scale=720:-2" -c:v libx264 -pix_fmt yuv420p -movflags +faststart reel.mp4
 ```
 
-To change starter content for a fresh installation, edit src/data.ts and src/content.ts and run `node scripts/content.mjs`. This regenerates migration 0002. For existing installations use the editor or a new migration. Keep starter slugs in sync with artwork, example reels and links. To regenerate example screenshots run `pnpm build` then `CHROME=/path/to/chromium node scripts/examples.mjs` and rebuild. The static font in src/font.bin is the Latin Archivo face for PNG rendering. Its OFL license is included.
+For the initial guide set, `node scripts/content.mjs` generates 0002 and 0004 from `src/content.ts`. After building the fonts, run `CHROME=/path/to/chromium node scripts/guides.mjs` to regenerate the PDFs and rebuild to include them. Use a new migration or the editor for subsequent changes on databases that already applied 0004. The static font in src/font.bin is the Latin Archivo face for PNG rendering. Its OFL license is included.
 
 ## Remote MCP
 

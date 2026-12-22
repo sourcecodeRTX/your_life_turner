@@ -6,7 +6,7 @@ export async function checkLinks(page) {
   const origin = "http://localhost:3000";
   const paths = new Set(["/", "/blog", "/blog/feed.xml", "/sitemap.xml"]);
   assert.equal((await page.request.get("/resources")).status(), 404);
-  for (const path of ["", "/table?lang=hi", "/feed.xml", "/table/setup.txt"]) {
+  for (const path of ["", "/table", "/feed.xml", "/table/setup.txt"]) {
     const res = await page.request.get("/journal" + path, { maxRedirects: 0 });
     assert.equal(res.status(), 301);
     assert.equal(
@@ -25,6 +25,13 @@ export async function checkLinks(page) {
   for (const path of paths) {
     const res = await page.request.get(path);
     assert.equal(res.status(), 200, path);
+    if (path.endsWith(".pdf")) {
+      assert.match(res.headers()["content-type"], /application\/pdf/);
+      assert.doesNotMatch(
+        res.headers()["content-disposition"] || "",
+        /attachment/,
+      );
+    }
     checked++;
     if (!res.headers()["content-type"]?.includes("text/html")) continue;
     const { urls, targets } = await page.evaluate(
@@ -60,6 +67,15 @@ export async function checkLinks(page) {
       if (target.hash) anchors.push([key, target.hash.slice(1)]);
     }
   }
+  assert.equal(
+    [...paths].filter((p) => p.startsWith("/guides/") && p.endsWith(".pdf"))
+      .length,
+    6,
+  );
+  assert.equal([...paths].filter((p) => p.startsWith("/art2/")).length, 4);
+  assert(
+    ![...paths].some((p) => p.includes("?lang=") || p.startsWith("/examples/")),
+  );
   for (const [path, id] of anchors)
     assert(ids.get(path)?.includes(id), path + "#" + id);
   console.log(

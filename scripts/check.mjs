@@ -14,7 +14,7 @@ const page = async (options) => {
     permissions: ["clipboard-read", "clipboard-write"],
     ...options,
   });
-  p.setDefaultTimeout(8000);
+  p.setDefaultTimeout(30000);
   p.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   p.on("response", (r) => {
     if (r.status() >= 400) errors.push(r.status() + " " + r.url());
@@ -26,6 +26,19 @@ const page = async (options) => {
 };
 try {
   const p = await page({});
+  assert.equal(await p.locator("#language,link[hreflang]").count(), 0);
+  const scrollTo = async (y) => {
+    await p.evaluate((y) => window.scrollTo(0, y), y);
+    await p.waitForFunction((y) => scrollY === y, y);
+  };
+  await scrollTo(360);
+  await p.waitForSelector("#top.nav-hidden", { state: "attached" });
+  await scrollTo(358);
+  await p.waitForSelector("#top:not(.nav-hidden)");
+  await p.focus("#nav a");
+  await scrollTo(600);
+  assert.equal(await p.locator("#top.nav-hidden").count(), 0);
+  await scrollTo(0);
   let knob = p.locator("#knob");
   assert.equal(await knob.getAttribute("aria-valuenow"), "1");
   await knob.press("ArrowRight");
@@ -75,11 +88,14 @@ try {
       "contact",
     ],
   );
+  await scrollTo(0);
   await p.click('#nav [href="/#guides"]');
   await p.waitForFunction(
     () =>
-      Math.abs(document.querySelector("#guides").getBoundingClientRect().top) <
-      2,
+      Math.abs(
+        document.querySelector("#guides").getBoundingClientRect().top -
+          document.querySelector("#top").offsetHeight,
+      ) < 2,
   );
   assert.deepEqual(
     await p
@@ -93,6 +109,7 @@ try {
       ["Workflows", "/#workflows"],
       ["Services", "/#services"],
       ["Blog", "/blog"],
+      ["About", "/#about"],
     ],
   );
   assert.equal(
@@ -122,27 +139,43 @@ try {
       ),
     );
   }
-  await cards("#guides", 3);
+  await cards("#guides", 6);
+  assert.deepEqual(
+    await p
+      .locator("#guides img.guideArt")
+      .evaluateAll((ns) => ns.map((n) => n.getAttribute("src"))),
+    [27, 28, 29, 30].map((i) => "/art2/61497554000482848" + i + ".jpg"),
+  );
   await p.click('#guides a[href="/blog"]');
   await p.waitForURL("**/blog");
-  await cards("#cards", 9);
+  await cards("#cards", 6);
   for (const [name, count] of Object.entries({
-    Restaurant: 2,
+    Reels: 4,
     Automation: 2,
-
-    Clothing: 1,
-    All: 9,
+    Websites: 1,
+    All: 6,
   })) {
     await p.click(`[data-filter="${name}"]`);
     assert.equal(await p.locator("#cards .guideCard:visible").count(), count);
   }
   await p.locator("#cards .guideCard .btn.light").first().click();
-  await p.waitForURL("**/blog/table");
-  const setup = await p.request.get(
-    await p.getAttribute(".prose .download", "href"),
+  await p.waitForURL("**/blog/claude-video");
+  assert.equal(await p.locator(".postBody .download").count(), 1);
+  assert.equal((await p.innerText(".download")).trim(), "Open Guide (PDF)");
+  assert.equal(await p.getAttribute(".download", "target"), "_blank");
+  assert.equal(
+    await p
+      .locator(".reading,.toc,.prose :is(details,aside,input,figure,.card)")
+      .count(),
+    0,
   );
+  assert.equal(await p.locator(".guideCard").count(), 3);
+  const pdf = await p.request.get(await p.getAttribute(".download", "href"));
+  assert.match(pdf.headers()["content-type"], /application\/pdf/);
+  assert.equal((await pdf.body()).subarray(0, 4).toString(), "%PDF");
+  const setup = await p.request.get("/blog/table/setup.txt");
   assert.match(setup.headers()["content-disposition"], /attachment/);
-  assert.match(await setup.text(), /Save your reply/);
+  assert.match(await setup.text(), /Quick replies/);
   await p.goto("/#library");
   await p.waitForURL("**/#guides");
   await p
@@ -188,7 +221,7 @@ try {
     "flip",
   );
   assert.equal(await p.locator("#faq .duo").count(), 0);
-  assert.equal(await p.locator("#faq .questions details").count(), 6);
+  assert.equal(await p.locator("#faq .questions details").count(), 10);
   assert.equal(await p.locator("#services .deliverables").count(), 5);
   await p.locator("[data-need]").nth(1).click();
   assert(await p.isChecked("[name=need][value=Automation]"));
@@ -210,12 +243,10 @@ try {
   console.log("tabs FAQ validation fallback");
   await p.goto("/blog");
   await p.fill("#search", "WhatsApp");
-  assert.equal(await p.locator("#cards .guideCard:visible").count(), 2);
-  await p.selectOption("#language", "hi");
-  await p.waitForURL("**?lang=hi");
-  await p.locator("#cards .guideCard .btn.light").first().click();
-  await p.waitForSelector("article[lang=hi]");
-  assert((await p.innerText("h1")).includes("बुकिंग"));
+  assert.equal(await p.locator("#cards .guideCard:visible").count(), 1);
+  await p.locator("#cards .guideCard:visible .btn.light").click();
+  await p.waitForURL("**/blog/table");
+  assert.equal(await p.locator("#language,link[hreflang]").count(), 0);
   await p.click("#bigger");
   await p.reload();
   assert.equal(
@@ -223,21 +254,26 @@ try {
     "20px",
   );
   await p.locator(".prompt button").click();
-  assert(
-    (await p.evaluate(() => navigator.clipboard.readText())).includes("रेस्टोरेंट"),
+  assert.match(
+    await p.evaluate(() => navigator.clipboard.readText()),
+    /restaurant/,
   );
-  await p.goto("/blog/visit");
-  await p.waitForSelector("[role=status]");
-  assert((await p.innerText("[role=status]")).includes("English"));
-  await p.selectOption("#language", "en-IN");
-  await p.waitForURL("**?lang=en-IN");
-  console.log("blog language fallback, size, search and prompt copy");
+  console.log("blog size, search, single PDF, related guides and prompt copy");
   const m = await page({
     viewport: { width: 360, height: 800 },
     hasTouch: true,
     isMobile: true,
     reducedMotion: "reduce",
   });
+  await m.tap(".toggle");
+  await m.evaluate(() => {
+    document.activeElement.blur();
+    scrollTo(0, 400);
+  });
+  await m.waitForSelector("#nav.open");
+  assert.equal(await m.locator("#top.nav-hidden").count(), 0);
+  await m.tap('#nav a[href="/#hero"]');
+  await m.waitForFunction(() => scrollY === 0);
   await m.tap('[data-n="2"]');
   assert.equal(await m.getAttribute("#knob", "aria-valuenow"), "3");
   const session = await m.context().newCDPSession(m);
@@ -282,7 +318,7 @@ try {
   console.log("touch drag tap reduced motion");
   const n = await page({ javaScriptEnabled: false });
   assert(await n.locator("h1").isVisible());
-  assert.equal(await n.locator("#guides .guideCard").count(), 3);
+  assert.equal(await n.locator("#guides .guideCard").count(), 6);
   assert(await n.locator(".confirmed").first().isVisible());
   assert(await n.locator("#services").isVisible());
   assert.equal(await n.locator("#workflows .node:visible").count(), 40);

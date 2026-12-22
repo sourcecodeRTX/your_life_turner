@@ -1,23 +1,4 @@
 import { $, all, reduced } from "./base";
-const lang = $<HTMLSelectElement>("#language");
-if (lang) {
-  const url = new URL(location.href);
-  lang.onchange = () => {
-    localStorage.setItem("language", lang.value);
-    url.searchParams.set("lang", lang.value);
-    location.assign(url.href);
-  };
-  const last = localStorage.getItem("language");
-  if (
-    !url.searchParams.has("lang") &&
-    last &&
-    last !== lang.value &&
-    ["en", "hi", "en-IN"].includes(last)
-  ) {
-    url.searchParams.set("lang", last);
-    location.replace(url.href);
-  } else localStorage.setItem("language", lang.value);
-}
 const prose = $(".prose");
 if (prose) {
   const progress = () =>

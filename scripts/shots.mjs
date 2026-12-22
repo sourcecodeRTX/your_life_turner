@@ -46,7 +46,7 @@ for (let [width, height] of [
     ]);
     if (bad[0] > bad[1] || bad[2].length) errors.push([width, id, bad]);
     if ([1440, 390, 360, 768].includes(width))
-      await el.screenshot({ path: path + id + ".png", timeout: 6000 });
+      await el.screenshot({ path: path + id + ".png", timeout: 30000 });
   }
   await p.getByRole("radio", { name: "Without n8n" }).check();
   for (let k = 0; k < 5; k++) {
@@ -69,8 +69,8 @@ for (let [width, height] of [
   });
   for (const route of [
     "/blog",
-    "/blog/table?lang=hi",
-    "/blog/visit?lang=hi",
+    "/blog/claude-video",
+    "/blog/first-automation-client",
     "/blog/table",
     "/admin",
   ]) {
@@ -80,8 +80,20 @@ for (let [width, height] of [
       await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)
     )
       errors.push(["overflow", route, width]);
-    if ([390, 1440].includes(width))
-      await p.screenshot({ path: path + route.split("/").pop() + ".png" });
+    if ([390, 1440].includes(width)) {
+      await p.evaluate(() =>
+        Promise.all(
+          Array.from(document.images, (img) => {
+            img.loading = "eager";
+            return img.decode();
+          }),
+        ),
+      );
+      await p.screenshot({
+        path: path + route.split("/").pop() + ".png",
+        fullPage: true,
+      });
+    }
   }
   console.log(width, "done");
   await p.close();

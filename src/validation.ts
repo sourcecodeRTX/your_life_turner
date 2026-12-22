@@ -1,4 +1,4 @@
-import { languages, type Post, type Block } from "./data";
+import { type Post, type Block } from "./data";
 import { downloadUrl, https, videoUrl } from "./media";
 
 // Rich text is a flat list of text runs. Neither the editor nor the reader
@@ -15,7 +15,9 @@ function validBlock(b: Block) {
     return "Invalid guide content.";
   if (
     b.image &&
-    (!b.alt?.trim() || !/^\/(examples|media)\/[a-z0-9-]+$/.test(b.image))
+    (!b.alt?.trim() ||
+      (!/^\/(examples|media)\/[a-z0-9-]+$/.test(b.image) &&
+        !(b.type === "cover" && /^\/art2\/\d+\.jpg$/.test(b.image))))
   )
     return "Choose an image and enter its alternative text.";
   if (b.type === "download" && (!b.text.trim() || !downloadUrl(b.url)))
@@ -52,17 +54,16 @@ export function validatePost(p: Post) {
         !Number.isFinite(new Date(p.publish).getTime())))
   )
     return "Check post details and publication date.";
-  for (const [lang, t] of Object.entries(p.translations)) {
-    if (
-      !Object.hasOwn(languages, lang) ||
-      !Array.isArray(t?.blocks) ||
-      [t.title, t.excerpt, t.status].some((v) => typeof v !== "string")
-    )
-      return "Invalid translation.";
-    for (const b of t.blocks) {
-      const error = validBlock(b);
-      if (error) return error;
-    }
+  const t = p.translations.en;
+  if (
+    Object.keys(p.translations).length !== 1 ||
+    !Array.isArray(t.blocks) ||
+    [t.title, t.excerpt, t.status].some((v) => typeof v !== "string")
+  )
+    return "Invalid post content.";
+  for (const b of t.blocks) {
+    const error = validBlock(b);
+    if (error) return error;
   }
   return "";
 }

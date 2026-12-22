@@ -14,18 +14,17 @@ import { https, posterKey, videoUrl } from "./media";
 
 function embedDOM(b: Block): DOMOutputSpec {
   if (b.type === "divider") return ["hr"];
-  const src = b.image
-    ? b.image + "-480.webp"
-    : videoUrl(b.url)
-      ? posterKey(b.url!)
-      : "";
-  const label =
-    b.type === "download" ? "Download" : b.type === "video" ? "Reel" : b.type;
-  const children: DOMOutputSpec[] = [["small", label + " · Edit"]];
+  const src =
+    b.type === "image" && b.image
+      ? b.image + "-480.webp"
+      : videoUrl(b.url)
+        ? posterKey(b.url!)
+        : "";
+  const children: DOMOutputSpec[] = [];
   if (src) children.push(["img", { src, alt: b.alt || b.text }]);
   if (b.text) children.push(["strong", b.text]);
   if (b.detail) children.push(["div", b.detail]);
-  return ["figure", { class: "embed", title: "Edit " + label }, ...children];
+  return ["figure", { class: "embed" }, ...children];
 }
 const schema = new Schema({
   nodes: {
@@ -47,6 +46,12 @@ const schema = new Schema({
       content: "text*",
       toDOM: () => ["div", { class: "bullet" }, 0],
       parseDOM: [{ tag: "li" }, { tag: "div.bullet" }],
+    },
+    prompt: {
+      group: "block",
+      content: "text*",
+      marks: "",
+      toDOM: () => ["pre", 0],
     },
     embed: {
       group: "block",
@@ -81,7 +86,7 @@ const schema = new Schema({
 });
 const { nodes, marks } = schema;
 function read(b: Block) {
-  if (!["paragraph", "heading", "bullet"].includes(b.type))
+  if (!["paragraph", "heading", "bullet", "prompt"].includes(b.type))
     return nodes.embed.create({ block: b });
   const runs: Run[] = b.runs || [{ text: b.text }];
   return schema.node(
@@ -123,7 +128,6 @@ export function compose(
   host: HTMLElement,
   blocks: Block[],
   change: (blocks: Block[]) => void,
-  edit: (block: Block, pos: number) => void,
 ) {
   const bold = toggleMark(marks.bold),
     italic = toggleMark(marks.italic);
@@ -157,11 +161,6 @@ export function compose(
       "aria-multiline": "true",
       "aria-label": "Article body",
     },
-    handleClickOn(_view, _pos, node, nodePos) {
-      if (node.type !== nodes.embed) return false;
-      edit(node.attrs.block, nodePos);
-      return true;
-    },
     dispatchTransaction(tr) {
       view.updateState(view.state.apply(tr));
       if (tr.docChanged) change(write(view.state.doc));
@@ -189,21 +188,12 @@ export function compose(
     );
   return {
     destroy: () => view.destroy(),
-    embeds(type: string) {
-      const matches: { block: Block; pos: number }[] = [];
-      view.state.doc.forEach((node, pos) => {
-        if (node.type === nodes.embed && node.attrs.block.type === type)
-          matches.push({ block: node.attrs.block, pos });
-      });
-      return matches;
-    },
     commands: {
       bold: () => run(bold),
       italic: () => run(italic),
       heading: () => toggle("heading"),
       bullet: () => toggle("bullet"),
-      undo: () => run(undo),
-      redo: () => run(redo),
+
       link: () => {
         const { from, to } = view.state.selection;
         const value = prompt("HTTPS link (leave empty to remove)", "https://");
@@ -226,33 +216,24 @@ export function compose(
         view.focus();
       },
     },
-    insert(b: Block, pos?: number, append = false) {
+    insert(b: Block) {
       const tr = view.state.tr;
       const node = read(b);
-      if (pos !== undefined) tr.replaceWith(pos, pos + 1, node);
-      else if (append) tr.insert(tr.doc.content.size, node);
-      else if (tr.selection instanceof NodeSelection)
+      if (tr.selection instanceof NodeSelection)
         tr.insert(tr.selection.to, node);
       else tr.replaceSelectionWith(node);
       if (!tr.doc.lastChild?.isTextblock)
         tr.insert(tr.doc.content.size, nodes.paragraph.create());
-      if (pos === undefined) {
-        // A block inserted at the end may leave a node selection on the
-        // attachment. Place the caret after it for the next insert.
-        let after = 0;
-        tr.doc.forEach((child, offset) => {
-          if (child === node) after = offset + child.nodeSize;
-        });
-        if (after) {
-          const cursor = TextSelection.findFrom(tr.doc.resolve(after), 1, true);
-          if (cursor) tr.setSelection(cursor);
-        }
+      // Move the caret past the image so writing can continue.
+      let after = 0;
+      tr.doc.forEach((child, offset) => {
+        if (child === node) after = offset + child.nodeSize;
+      });
+      if (after) {
+        const cursor = TextSelection.findFrom(tr.doc.resolve(after), 1, true);
+        if (cursor) tr.setSelection(cursor);
       }
       view.dispatch(tr.scrollIntoView());
-      view.focus();
-    },
-    remove(pos: number) {
-      view.dispatch(view.state.tr.delete(pos, pos + 1));
       view.focus();
     },
   };

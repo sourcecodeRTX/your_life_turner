@@ -1,229 +1,143 @@
-import { recipes, categories, type Block, type Translation } from "./data.ts";
-const examples = [
-  [
-    "A request for four seats needs a time and a date.",
-    "You’ll save a reusable reply and check the table before confirming.",
-    "A WhatsApp Business account",
-    "Your opening hours and booking diary",
-    "The shortcut inserts the right question.",
-    "The confirmed visit is in the diary.",
-    "Can the saved reply send itself?",
-    "No. You choose it in a chat. For automatic replies use a greeting or an away message.",
-  ],
-  [
-    "You’ll make a booking page with the times you can show a property.",
-    "Visitors can choose a slot and receive a calendar invite.",
-    "A Google account with appointment scheduling",
-    "A list of visit windows",
-    "A test booking appears in your calendar.",
-    "The same slot disappears from the page.",
-    "Can I leave gaps between visits?",
-    "Yes. Set a buffer in the schedule settings.",
-  ],
-  [
-    "You’ll build a sheet that multiplies prices by quantities.",
-    "When you change a quantity, the total will update.",
-    "An empty Google Sheet",
-    "Two sample items with prices",
-    "Changing a quantity changes the amount.",
-    "The total matches a manual calculation.",
-    "How do I add more items?",
-    "Copy the formula down and extend the range inside SUM to include every item.",
-  ],
-  [
-    "You’ll put a readable menu online.",
-    "Guests will scan a square code to see it.",
-    "Your dishes and prices",
-    "Google Docs and desktop Chrome",
-    "The camera recognises the code.",
-    "The menu opens without signing in.",
-    "Can I change prices later?",
-    "Yes. Edit the document without changing its shared link.",
-  ],
-  [
-    "You’ll turn a stock list into a useful customer reply.",
-    "You’ll catch errors before sending it.",
-    "A recent stock count",
-    "Access to an AI chat tool",
-    "Each suggestion is in stock.",
-    "Unknown sizes are flagged.",
-    "Can I paste a customer chat?",
-    "Use a made-up question. Keep names and personal details out.",
-  ],
-  [
-    "You’ll build a short form for class requests.",
-    "Each response will appear in a private roster.",
-    "A Google account",
-    "A sample timetable",
-    "The test submission appears once.",
-    "A visitor cannot see other people’s names.",
-    "Does the form enforce class limits?",
-    "No. Check the remaining places before confirming.",
-  ],
-  [
-    "You’ll link a website button to your business chat.",
-    "Customers can ask a question without saving your number.",
-    "Access to your website editor",
-    "Your WhatsApp business number",
-    "The button opens the intended chat.",
-    "The customer still controls sending.",
-    "Do I need to install a plugin?",
-    "No. A button that accepts a web address is enough.",
-  ],
-  [
-    "You’ll draft a short message about a buyer’s question.",
-    "You’ll check each fact before sending it.",
-    "Your notes from the visit",
-    "A verified answer",
-    "Every factual statement has a source.",
-    "The buyer has an easy way to reply.",
-    "What if I still need an answer?",
-    "Acknowledge the question and say when you will follow up.",
-  ],
-  [
-    "You’ll test a form from a visitor’s point of view.",
-    "You’ll follow the enquiry through to the inbox.",
-    "Access to the destination inbox",
-    "A phone and a desktop browser",
-    "An empty required field shows an error.",
-    "One valid test creates exactly one enquiry.",
-    "What if mail is missing?",
-    "Check spam and your form delivery log. Confirm the destination address before testing again.",
-  ],
+import type { Block } from "./data.ts";
+
+const guides = [
+  {
+    slug: "claude-video",
+    category: "AI Prompts",
+    cover: "6149755400048284827",
+    title: "How I Make Videos with Claude Without Any Coding Skill",
+    intro:
+      "I use Claude to plan a short reel, then record the voice and assemble the clips in a phone editor.",
+    heading: "Start with a 20-second script",
+    steps: [
+      "Pick one question a customer asks. Try “How do I book a table?” and use the first prompt to draft the narration.",
+      "Read the script aloud. Cut anything that pushes it past 20 seconds. Record your own voice or use a voice you have permission to use in ElevenLabs.",
+      "Run the second prompt with the finished script. Import the voice track into a vertical 9:16 project and match each shot to a line of audio.",
+      "Add captions and watch once with the sound off. Check the spelling, then export at 1080 × 1920.",
+    ],
+    prompts: [
+      "Write a 45-word voiceover answering [question] for [audience]. Open with the question, show one example and close with a single action.",
+      "Turn [script] into four shots I can film on my phone. Give each shot a duration and a caption of five words or fewer. Keep the total to 20 seconds.",
+    ],
+  },
+  {
+    slug: "first-automation-client",
+    category: "Business Setup",
+    cover: "6149755400048284828",
+    title: "Learned AI Automation, But No Paid Clients Yet? Do These 3 Things",
+    intro:
+      "Show a local owner how one missed enquiry could turn into a booking with a short, working demo.",
+    heading: "The three-step local business demo",
+    steps: [
+      "Choose five nearby businesses in one trade. For a salon, ask what happens when someone requests a slot after closing.",
+      "Build a demo with fictional bookings. Record a 30-second screen capture showing the request, a suggested time and a handoff to staff.",
+      "Ask permission to share the clip. Offer a one-week trial with a clear end date. Agree on one measure, such as replies sent within five minutes, and quote the ongoing cost before the trial starts.",
+    ],
+    prompts: [
+      "Draft a friendly message to a [business type] owner asking if I can share a short demo of [task]. Mention [specific observation]. Keep it under 50 words and avoid promises about sales.",
+    ],
+  },
+  {
+    slug: "claude-free",
+    category: "AI Prompts",
+    cover: "6149755400048284829",
+    title: "How to Use Claude Features for Free Without a Subscription",
+    intro:
+      "Try a task on Claude’s free plan first. The desktop app, developer settings and API access serve different purposes.",
+    heading: "Check what your setup needs",
+    steps: [
+      "Install Claude Desktop from the official Claude site. Sign in on the free plan and try the prompt below. Save your draft before you reach a usage limit.",
+      "For a local integration, check the Developer section in Settings. Only enable developer mode if your version and the connector’s official instructions require it.",
+      "If a connector needs a third-party API, check its free allowance and billing terms. Set a spending limit and enter the key only in the connector’s secure settings.",
+      "Test with fictional data. Developer mode does not unlock paid Claude features, and API usage may cost extra even without a subscription.",
+    ],
+    prompts: [
+      "Write the opening section of a one-page website for [business]. Include one headline, a short explanation of [service] and one booking button label. Use only the details I provided.",
+    ],
+  },
+  {
+    slug: "real-estate-automation",
+    category: "Automation",
+    cover: "6149755400048284830",
+    title: "Real Estate Business Automation Setup for More Leads",
+    intro:
+      "Connect an instant reply, verified property details and a booking calendar so buyers can arrange a visit.",
+    heading: "From the first message to a site visit",
+    steps: [
+      "Connect your enquiry form to an n8n form trigger. Save a test enquiry with a listing ID and permission to reply.",
+      "Look up that ID in your listings sheet. Send the current price, area and brochure. Route missing or outdated listings to an agent.",
+      "Ask for the buyer’s budget range, preferred area and move-in date. Use these preferences to suggest suitable listings and offer a human follow-up.",
+      "Share a booking link with live availability. Confirm only after the calendar records the slot. Test two requests for the same time.",
+    ],
+    prompts: [
+      "Write a brief first reply using [verified listing details]. Ask for [missing preference] and offer [booking link]. Leave out unverified facts and never promise a slot.",
+    ],
+  },
+  {
+    slug: "table",
+    category: "Automation",
+    title: "Set up a WhatsApp booking reply for your restaurant",
+    intro:
+      "Save one reply that collects the date, time and party size before staff check the booking diary.",
+    heading: "Test a request for four seats",
+    steps: [
+      "Write down your opening hours and the largest group you can seat together. Use the prompt to draft a reply.",
+      "Open Business tools in WhatsApp Business. Choose Quick replies, add your message and save it as /table.",
+      "Ask a colleague to request four seats for tonight. Type /table in the chat, select the reply and send it.",
+      "Check the requested time in your diary. Record the reservation before sending a separate confirmation.",
+    ],
+    prompts: [
+      "Draft a WhatsApp reply for [restaurant] open [hours]. Ask for the date, time and party size. Say that staff will check availability before confirming. Keep it under 40 words.",
+    ],
+  },
+  {
+    slug: "menu",
+    category: "Websites",
+    title: "Make a QR menu guests can open on a phone",
+    intro:
+      "Publish a menu at one stable link so you can change prices without printing a new QR code.",
+    heading: "Check the menu from a guest’s phone",
+    steps: [
+      "Put each dish and price on a separate line in a document. Group dishes by meal and check every price against your printed menu.",
+      "Share the document as view-only for anyone with the link. Open it in a private browser window to check that it works without signing in.",
+      "Use the browser’s share menu to create a QR code for that link. Print one test copy with a clear white margin.",
+      "Scan it on a second phone over mobile data. Update a price and scan again to confirm the same code shows your change.",
+    ],
+    prompts: [
+      "Organise [menu items and prices] into short sections for a phone screen. Preserve every price and dish name. Flag missing prices and do not guess allergens.",
+    ],
+  },
 ];
-export const starter = recipes.map(
-  ([slug, , name, , , , title, , c, prompt, ...steps], k) => {
-    const [one, two, a, b, e, f, q, answer] = examples[k];
-    const blocks: Block[] = [
+
+export const starter = guides.map(
+  ({ slug, category, cover, title, intro, heading, steps, prompts }) => {
+    const blocks: Block[] = [];
+    if (cover)
+      blocks.push({
+        type: "cover",
+        text: "",
+        image: "/art2/" + cover + ".jpg",
+        alt: title,
+      });
+    blocks.push(
       {
-        type: "callout",
-        text: "Before you start",
-        detail: "Use sample details for the first run.",
+        type: "download",
+        text: slug + ".pdf",
+        url: "/guides/" + slug + ".pdf",
       },
-      { type: "checklist", text: a + "\n" + b },
-      { type: "heading", text: "Step by step" },
-      ...steps.slice(0, 3).map((v, j) => {
-        let [text, detail] = v.split("|");
-        return {
-          type: "step",
-          text,
-          detail,
-          image: "/examples/" + slug + j,
-          alt: "Worked example for " + text,
-        };
-      }),
-      { type: "heading", text: "Copy and adapt this prompt" },
+      { type: "paragraph", text: intro },
+      { type: "heading", text: heading },
+      ...steps.map((text) => ({ type: "bullet", text })),
+      {
+        type: "heading",
+        text: prompts.length > 1 ? "Two prompts to try" : "Try this prompt",
+      },
       {
         type: "paragraph",
-        text: "A prompt is an instruction for an AI tool. Replace the brackets with your own details and review the answer.",
+        text: "Open Guide (PDF) above to keep a copy. Replace the words in brackets with your example, then paste the prompt into your AI chat.",
       },
-      { type: "prompt", text: prompt },
-      { type: "callout", text: "Common mistake", detail: steps[3] },
-      { type: "heading", text: "How to know it works" },
-      { type: "checklist", text: e + "\n" + f },
-      { type: "divider", text: "" },
-      { type: "heading", text: "Frequently asked questions" },
-      { type: "faq", text: q, detail: answer },
-      {
-        type: "faq",
-        text: "Do I need coding skills?",
-        detail: "No. You can follow these steps with the tools listed above.",
-      },
-      {
-        type: "faq",
-        text: "Can I get help with this setup?",
-        detail:
-          "Yes. Send the step you reached and what happened. Remove any personal details first.",
-      },
-      { type: "cta", text: "Want this built for you?" },
-    ];
-    const translations: Record<string, Translation> = {
-      en: { title, excerpt: one + " " + two, status: "Ready", blocks },
-    };
-    if (!k)
-      for (const hi of [true, false]) {
-        const texts = hi
-          ? [
-              "शुरू करने से पहले",
-              "WhatsApp Business खाता\nरेस्टोरेंट का समय और बुकिंग डायरी",
-              "एक-एक करके करें",
-              "समय लिखें",
-              "रेस्टोरेंट खुलने और बंद होने का समय लिखें। तय करें कि कौन बुकिंग पक्की करेगा।",
-              "जवाब सेव करें",
-              "WhatsApp Business में Business tools खोलें। Quick replies में + दबाएँ। जवाब लिखकर /table नाम से सेव करें।",
-              "डायरी देखें",
-              "चैट में /table लिखें और अपना जवाब चुनें। पहले खाली टेबल देखें, फिर डायरी में बुकिंग लिखें और पुष्टि भेजें।",
-              "इस prompt को कॉपी करें",
-              "मेरे रेस्टोरेंट के लिए छोटा WhatsApp जवाब लिखें। तारीख, समय और लोगों की संख्या पूछें। बताएं कि उपलब्धता जाँचकर बुकिंग पक्की करेंगे। समय: [समय]।",
-              "आम गलती",
-              "टेबल जाँचे बिना बुकिंग पक्की न करें।",
-              "कैसे जाँचें",
-              "सही जवाब खुल रहा है।\nबुकिंग डायरी में दिख रही है।",
-              "अक्सर पूछे जाने वाले सवाल",
-              "क्या जवाब खुद जाएगा?",
-              "नहीं। चैट में आपको जवाब चुनकर भेजना है।",
-              "क्या कोडिंग ज़रूरी है?",
-              "नहीं। आप ये चरण फ़ोन पर कर सकते हैं।",
-              "मदद कैसे मिलेगी?",
-              "WhatsApp पर अपना सवाल भेजें।",
-              "क्या आप इसे बनवाना चाहते हैं?",
-            ]
-          : [
-              "Shuru karne se pehle",
-              "WhatsApp Business account\nRestaurant timings aur booking diary",
-              "Step by step",
-              "Timing likhein",
-              "Opening aur closing time likhein. Tay karein ki booking kaun confirm karega.",
-              "Reply save karein",
-              "WhatsApp Business mein Business tools kholein. Quick replies mein + dabayein. Reply likh kar /table ke naam se save karein.",
-              "Diary check karein",
-              "Chat mein /table likhein aur reply select karein. Table khaali hai toh diary mein booking likhein aur confirmation bhejein.",
-              "Yeh prompt copy karein",
-              "Mere restaurant ke liye chhota WhatsApp reply likho. Date, time aur kitne log hain poochho. Batao ki availability check karke confirmation bhejenge. Timings: [hours].",
-              "Aam galti",
-              "Table check kiye bina booking confirm na karein.",
-              "Kaise check karein",
-              "Sahi reply khulta hai.\nBooking diary mein hai.",
-              "Aksar poochhe gaye sawaal",
-              "Kya reply khud jaayega?",
-              "Nahi. Chat mein aapko reply select karke bhejna hai.",
-              "Coding chahiye?",
-              "Nahi. Phone par yeh steps karein.",
-              "Help kaise milegi?",
-              "WhatsApp par sawaal bhejein.",
-              "Setup karwana hai?",
-            ];
-        let n = 0;
-        translations[hi ? "hi" : "en-IN"] = {
-          title: hi
-            ? "रेस्टोरेंट की बुकिंग के लिए WhatsApp पर जवाब तैयार करें"
-            : "Restaurant booking ke liye WhatsApp reply banayein",
-          excerpt: hi
-            ? "चार लोगों के लिए टेबल बुक करने से पहले तारीख और समय पूछें। एक बार जवाब सेव करें और ज़रूरत पड़ने पर भेजें।"
-            : "Table book karne se pehle date aur time poochhein. Reply ek baar save karein aur har enquiry mein use karein.",
-          status: "Ready",
-          blocks: blocks
-            .filter((b) => b.type !== "paragraph")
-            .map((b) =>
-              b.type === "divider"
-                ? b
-                : {
-                    ...b,
-                    text: texts[n++],
-                    detail:
-                      (b.detail && b.type !== "callout") ||
-                      b.text === "Common mistake"
-                        ? texts[n++]
-                        : "",
-                  },
-            ),
-        };
-      }
-    return {
-      slug,
-      category: categories[c],
-      translations,
-      shortTitle: name,
-    };
+      ...prompts.map((text) => ({ type: "prompt", text })),
+    );
+    return { slug, category, title, excerpt: intro, blocks };
   },
 );

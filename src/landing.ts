@@ -381,7 +381,7 @@ const questions = [
   ],
   [
     "Where do I find the free guides?",
-    "Choose Open Guide for the free PDF or text file. How to Setup opens the Blog post with numbered steps and any prompts you can copy.",
+    "Open the Blog and choose How to Setup to read a post. Open Guide gives you the PDF or a plain text copy to save for later.",
   ],
   [
     "Should I use n8n?",
@@ -398,6 +398,22 @@ const questions = [
   [
     "What costs extra?",
     "Custom builds are paid work. Hosting, messaging and AI providers may charge separately. We’ll check those costs together.",
+  ],
+  [
+    "Can I do the setups on my phone?",
+    "You can try prompts, save WhatsApp replies and test links on a phone. Use a laptop for the Claude desktop app or to connect and debug an n8n workflow.",
+  ],
+  [
+    "Can I use the prompts in ChatGPT, Claude or Gemini?",
+    "Yes. Replace the words in brackets with your own example, then paste the prompt into your preferred chat. Check the output before you send it to a customer.",
+  ],
+  [
+    "Will I own my website, n8n workflows and customer data?",
+    "We can build in accounts you control. Before we start, we’ll agree on the files, workflow exports and data you’ll receive, plus any third-party licence terms.",
+  ],
+  [
+    "Can I get support or updates after launch?",
+    "Yes. Tell me which parts you want me to maintain. We’ll agree on the support period, what it covers and the cost of future changes before launch.",
   ],
 ];
 export function landing(
@@ -512,6 +528,9 @@ export function landing(
         <em>before you ask</em>
         <h2>Questions.</h2>
         <div class="questions">${questions.map(([q, a]) => faq(q, a))}</div>
+        <a class="faqContact" href="${wa(s)}"
+          >Still have questions? Message on WhatsApp →</a
+        >
       </div>
     </section>
     <section class="yellow" id="about">
@@ -521,13 +540,23 @@ export function landing(
           <h2>Hi, I'm <em>${s.owner}.</em></h2>
           <b>${s.owner} | ${s.role}.</b>
           <p>
-            I build websites, AI automations, and small business software. I
-            also write free, step-by-step guides so business owners and
-            beginners can set things up themselves, in plain language.
+            I build fast websites and small-business tools that turn enquiries
+            into bookings. I connect apps with n8n or write custom AI
+            automations when you don’t need n8n.
           </p>
+          <p>
+            I share free guides so you can try one task yourself. Start with a
+            sample enquiry, test the reply and see what works before you spend
+            money on a setup.
+          </p>
+          <div class="skills">
+            <span>Websites &amp; Tools</span><span>n8n &amp; Custom AI</span
+            ><span>Free Step-by-Step Guides</span>
+          </div>
           <div class="words">
             ${["Listen.", "Build.", "Automate.", "Explain."].map((w) => html`<strong>${w}</strong>`)}
           </div>
+          <a class="btn light" href="/#contact">Work with me →</a>
         </div>
         <figure class="card studio">
           ${

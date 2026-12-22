@@ -6,6 +6,29 @@ export const all = <T extends HTMLElement = HTMLElement>(
   sel: string,
   root: ParentNode = document,
 ) => Array.from(root.querySelectorAll<T>(sel));
+const header = $("#top");
+if (header) {
+  let previous = window.scrollY;
+  const reveal = () => header.classList.remove("nav-hidden");
+  header.addEventListener("focusin", reveal);
+  window.addEventListener(
+    "scroll",
+    () => {
+      const y = Math.max(0, window.scrollY);
+      if (
+        y <= 16 ||
+        y < previous ||
+        $("#nav.open") ||
+        header.contains(document.activeElement)
+      )
+        reveal();
+      else if (y > previous && y > header.offsetHeight)
+        header.classList.add("nav-hidden");
+      previous = y;
+    },
+    { passive: true },
+  );
+}
 const menu = $(".toggle");
 if (menu)
   menu.onclick = () =>
