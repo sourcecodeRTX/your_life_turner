@@ -78,6 +78,7 @@ for (let [width, height] of [
     scrollTo(0, 0);
   });
   for (const route of [
+    "/menu",
     "/blog",
     "/blog/claude-video",
     "/blog/first-automation-client",
@@ -85,6 +86,8 @@ for (let [width, height] of [
     "/admin",
   ]) {
     await p.goto("http://localhost:3000" + route);
+    if ((await p.locator("#progress").count()) !== 1)
+      errors.push(["progress", route, width]);
     await p.evaluate(() => document.fonts.ready);
     if (
       await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)
