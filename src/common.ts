@@ -147,21 +147,14 @@ export function i(name: Icon, size = 20) {
     }
   </svg>`;
 }
-export const nav = [
-  "Home",
-  "Transformation",
-  "Guides",
-  "Workflows",
-  "Services",
-  "FAQ",
-  "About",
-  "Contact",
-];
-export const links = () =>
-  nav.map(
-    (n) =>
-      html`<a href="/#${n === "Home" ? "hero" : n.toLowerCase()}">${n}</a>`,
-  );
+const links = () =>
+  [
+    ["Home", "/#hero"],
+    ["Guides", "/#guides"],
+    ["Workflows", "/#workflows"],
+    ["Services", "/#services"],
+    ["Blog", "/blog"],
+  ].map(([name, url]) => html`<a href="${url}">${name}</a>`);
 export const logo = html`<a
   class="logo"
   aria-label="Your Life Turner home"
@@ -197,7 +190,7 @@ export const foot = (s: Site) =>
     <div class="wrap">
       <div class="bar">
         ${logo}
-        <nav>${links()}<a href="/resources">Resources</a></nav>
+        <nav>${links()}</nav>
         <a class="btn" href="#top" aria-label="Return to top"
           >${i("ArrowUp")}</a
         >

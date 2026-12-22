@@ -43,6 +43,7 @@ function validBlock(b: Block) {
 export function validatePost(p: Post) {
   if (
     !p?.translations?.en ||
+    (p.featured !== undefined && p.featured !== 0 && p.featured !== 1) ||
     typeof p.slug !== "string" ||
     typeof p.level !== "string" ||
     typeof p.category !== "string" ||

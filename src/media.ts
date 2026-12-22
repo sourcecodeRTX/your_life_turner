@@ -97,7 +97,12 @@ export async function validateFile(file: File, key: string) {
   return "";
 }
 
-export async function serveMedia(url: string, key: string, range?: string) {
+export async function serveMedia(
+  url: string,
+  key: string,
+  range?: string,
+  download = false,
+) {
   const type = mime(key);
   if (!type) return new Response(null, { status: 404 });
   if (range && !/^bytes=(?:\d+-\d*|-\d+)$/.test(range))
@@ -124,6 +129,9 @@ export async function serveMedia(url: string, key: string, range?: string) {
     if (value) headers.set(name, value);
   }
   if (pdfKey.test(key))
-    headers.set("Content-Disposition", 'attachment; filename="guide.pdf"');
+    headers.set(
+      "Content-Disposition",
+      `${download ? "attachment" : "inline"}; filename="guide.pdf"`,
+    );
   return new Response(file.body, { status: file.status, headers });
 }

@@ -48,6 +48,14 @@ for (let [width, height] of [
     if ([1440, 390, 360, 768].includes(width))
       await el.screenshot({ path: path + id + ".png", timeout: 6000 });
   }
+  await p.getByRole("radio", { name: "Without n8n" }).check();
+  for (let k = 0; k < 5; k++) {
+    await p.click("#tab" + k);
+    if (
+      await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)
+    )
+      errors.push(["workflow", k, width]);
+  }
   await p.evaluate(async () => {
     for (
       let y = document.documentElement.scrollHeight;
@@ -60,10 +68,10 @@ for (let [width, height] of [
     scrollTo(0, 0);
   });
   for (const route of [
-    "/journal",
-    "/journal/table?lang=hi",
-    "/journal/visit?lang=hi",
-    "/resources",
+    "/blog",
+    "/blog/table?lang=hi",
+    "/blog/visit?lang=hi",
+    "/blog/table",
     "/admin",
   ]) {
     await p.goto("http://localhost:3000" + route);

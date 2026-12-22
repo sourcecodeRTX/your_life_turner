@@ -1,6 +1,6 @@
 import { html } from "hono/html";
 import { i, tag, talk, faq, type Icon } from "./common";
-import { turns, workflows, needs, types } from "./data";
+import { turns, workflows, nativeFlows, needs, types } from "./data";
 import { wa, phone, type Site } from "../site.config";
 import QR from "qrcode";
 const demo = html`<div class="demo">
@@ -117,7 +117,7 @@ const scenarios = [
     "site",
   ],
 ] as const;
-const hero = (s: Site, actions: unknown) =>
+const hero = (s: Site, actions: unknown, slugs: string[]) =>
   html`<section id="hero">
     <div class="wrap hero">
       <div class="intro">
@@ -211,7 +211,7 @@ const hero = (s: Site, actions: unknown) =>
                 <span>${turns[n][0]}</span>${i("ArrowRight", 20)}<strong
                   >${turns[n][1]}</strong
                 >
-                ${!n ? html`<button id="watch" aria-haspopup="dialog" aria-controls="booking" aria-label="Play WhatsApp booking demo" title="Play WhatsApp demo">${i("Play", 19)}</button>` : html`<a href="/journal/${slug}" aria-label="Read the guide" title="Read the guide">${i("ArrowUpRight")}</a>`}
+                ${!n ? html`<button id="watch" aria-haspopup="dialog" aria-controls="booking" aria-label="Play WhatsApp booking demo" title="Play WhatsApp demo">${i("Play", 19)}</button>` : html`<a href="${slugs.includes(slug) ? "/blog/" + slug : "/blog"}" aria-label="Read the guide" title="Read the guide">${i("ArrowUpRight")}</a>`}
               </div>
             </div>`,
         )}
@@ -278,17 +278,21 @@ function compare(url: string) {
       </div>`,
   );
 }
-function flow(k: number) {
-  const [name, , , nodes] = workflows[k];
+function flow(k: number, native: boolean) {
+  const [name, before, after, automated] = workflows[k];
+  const [manualBefore, manualAfter, lightweight] = nativeFlows[k];
+  const nodes = native ? lightweight : automated;
   return html`<div class="canvasBar">
-      ${i("Workflow")} ${name}<span>● Active</span>
+      ${i("Workflow")} ${name} · ${native ? "Without n8n" : "With n8n"}<span
+        >● Demo</span
+      >
     </div>
     <div class="canvas">
       ${nodes.map(
         ([icon, label, payload], j) =>
           html`<div class="node">
             <small
-              >${["Trigger", "Logic", "App action", "Output"][j]}
+              >${(native ? ["Trigger", "Check", "Action", "Output"] : ["Webhook", "n8n logic", "Connector", "Output"])[j]}
               ${i("Check", 16)}</small
             >
             <strong>${i(icon, 24)} ${label}</strong>
@@ -310,7 +314,18 @@ function flow(k: number) {
       )}
     </div>
     <div class="runStatus">
-      ${i("CheckCheck", 18)} 200 OK · 4 steps complete
+      ${i("CheckCheck", 18)}
+      ${native ? "Built-in tools · No automation subscription" : "n8n · Connected apps with retries"}
+    </div>
+    <div class="split">
+      <div>
+        <b>Before</b>
+        <p>${native ? manualBefore : before}</p>
+      </div>
+      <div>
+        <b>After</b>
+        <p>${native ? manualAfter : after}</p>
+      </div>
     </div>`;
 }
 const services = [
@@ -318,7 +333,7 @@ const services = [
   "AI Automation",
   "AI Assistants",
   "Business Software",
-  "Digital Identity and Support",
+  "Digital Identity & Support",
 ];
 const visuals = [
   html`<div class="sample preview">
@@ -352,38 +367,55 @@ const visuals = [
     >${["Address", "Hours", "Website"].map((v) => html`<span>${v}${i("Check")}</span>`)}
   </div>`,
 ];
+const deliverables = [
+  ["Mobile-first design", "Search essentials", "WhatsApp enquiries"],
+  ["With or without n8n", "Lead routing", "Follow-up alerts"],
+  ["Verified answers", "Human handoff"],
+  ["D1 or Sheets backend", "Custom reports", "Invoicing"],
+  ["Business profile", "Domain & email", "Ongoing support"],
+];
 const questions = [
   [
-    "Do I need to know coding?",
-    "No. The guides walk you through each screen. I can handle any code your business needs.",
+    "Do I need coding skills?",
+    "Start with a saved reply or a form. The guides explain each step, and I can handle custom code when you need it.",
   ],
   [
-    "What do I need to start?",
-    "Bring one task you repeat, an example and the tools you already use. Leave customer details out.",
+    "Where do I find the free guides?",
+    "Choose Open Guide for the free PDF or text file. How to Setup opens the Blog post with numbered steps and any prompts you can copy.",
   ],
   [
-    "Is it free?",
-    "The guides and prompts are free. Custom builds are paid, and some tools have their own fees.",
+    "Should I use n8n?",
+    "Choose With n8n to connect several apps and retry failed steps. Without n8n uses built-in tools or a small script, which often suits a single task.",
   ],
   [
-    "Can you set it up for me?",
-    "Yes. Message me with the task and I’ll suggest a setup and a price.",
+    "Can you build this for my business?",
+    "Yes. Send one example of the task and the tools you use. I’ll suggest a setup and quote before work starts.",
   ],
   [
-    "How long does a setup take?",
-    "A saved reply can take minutes. A full website or booking system takes longer. I’ll give you a timeline after reviewing the work.",
+    "How long will it take?",
+    "A saved reply can take minutes. For a custom site or automation, I’ll confirm a timeline after we agree on the features and integrations.",
+  ],
+  [
+    "What costs extra?",
+    "Custom builds are paid work. Hosting, messaging and AI providers may charge separately. We’ll check those costs together.",
   ],
 ];
-export function landing(s: Site, url: string, key: string, guides: unknown) {
+export function landing(
+  s: Site,
+  url: string,
+  key: string,
+  guides: unknown,
+  slugs: string[],
+) {
   const actions = html`<div class="actions">
-    ${talk(s)}<a class="btn light" href="/journal"
+    ${talk(s)}<a class="btn light" href="/blog"
       >${i("BookOpen", 21)} Read the free guides</a
     >
   </div>`;
-  return html`${hero(s, actions)}
+  return html`${hero(s, actions, slugs)}
     <div class="band">
       <div class="wrap">
-        ${["Websites", "AI Automation", "Business Software", "Free Guides"].map((a, k) => html`${k ? i("Sparkle", 22) : ""}<a href="${k === 3 ? "/journal" : "#services"}">${i((["CodeXml", "Workflow", "PanelsTopLeft", "BookOpen"] as const)[k], 30)}${a}</a>`)}
+        ${["Websites", "AI Automation", "Business Software", "Free Guides"].map((a, k) => html`${k ? i("Sparkle", 22) : ""}<a href="${k === 3 ? "/blog" : "#services"}">${i((["CodeXml", "Workflow", "PanelsTopLeft", "BookOpen"] as const)[k], 30)}${a}</a>`)}
       </div>
     </div>
     <section id="transformation">
@@ -400,10 +432,7 @@ export function landing(s: Site, url: string, key: string, guides: unknown) {
         <h2>Learn by <em>building.</em></h2>
         ${guides}
         <div class="actions">
-          <a class="btn" href="/journal">All guides →</a
-          ><a class="btn light" href="/resources"
-            >See the prompts ${i("ArrowUpRight")}</a
-          >
+          <a class="btn" href="/blog">View all in Blog →</a>
         </div>
       </div>
     </section>
@@ -411,12 +440,25 @@ export function landing(s: Site, url: string, key: string, guides: unknown) {
       <div class="wrap">
         ${tag("04", "Workflow demos")}
         <h2>See how it <em>works.</em></h2>
+        <fieldset class="modes">
+          <legend class="sr">Workflow mode</legend>
+          <label
+            ><input type="radio" name="mode" value="n8n" checked /><span
+              >With n8n</span
+            ></label
+          >
+          <label
+            ><input type="radio" name="mode" value="native" /><span
+              >Without n8n</span
+            ></label
+          >
+        </fieldset>
         <div class="pills" role="tablist" aria-label="Business workflows">
-          ${workflows.map(([n], k) => html`<button role="tab" id="tab${k}" aria-controls="wf${k}" aria-selected="${String(!k)}">${n}</button>`)}
+          ${workflows.map(([n], k) => html`<button role="tab" tabindex="${k ? -1 : 0}" id="tab${k}" aria-controls="wf${k}" aria-selected="${String(!k)}">${n}</button>`)}
         </div>
         <div aria-live="polite">
           ${workflows.map(
-            ([, b, a], k) =>
+            (_, k) =>
               html`<div
                 class="card"
                 id="wf${k}"
@@ -424,17 +466,8 @@ export function landing(s: Site, url: string, key: string, guides: unknown) {
                 aria-labelledby="tab${k}"
                 ${k ? "hidden" : ""}
               >
-                ${flow(k)}
-                <div class="split">
-                  <div>
-                    <b>Before</b>
-                    <p>${b}</p>
-                  </div>
-                  <div>
-                    <b>After</b>
-                    <p>${a}</p>
-                  </div>
-                </div>
+                <div data-mode="n8n">${flow(k, false)}</div>
+                <div data-mode="native" hidden>${flow(k, true)}</div>
               </div>`,
           )}
         </div>
@@ -456,13 +489,18 @@ export function landing(s: Site, url: string, key: string, guides: unknown) {
                 <div class="pad">
                   <h3>${n}</h3>
                   <p>
-                    ${["Give visitors a clear path to enquire.", "Let artificial intelligence (AI) handle routine replies.", "Answer questions from your business information.", "Turn sales records into bills and reports.", "Make your business easier to find and contact."][k]}
+                    ${["Turn mobile searches into bookings with a fast service page.", "Route each new enquiry to the right person and keep track of follow-ups.", "Answer routine questions from your own catalogue and flag exceptions for staff.", "Record a sale once and use it for both billing and daily reports.", "Keep your hours, contact details and online listings consistent."][k]}
                   </p>
-                  <a
-                    class="btn"
-                    href="${wa(s, "Hi, I’d like to ask about " + n + ".")}"
-                    >Ask about this ${i("ArrowUpRight")}</a
-                  >
+                  <div class="deliverables">
+                    ${deliverables[k].map((d) => html`<span>${d}</span>`)}
+                  </div>
+                  <div class="actions">
+                    <a
+                      class="btn"
+                      href="${wa(s, "Hi, I’d like to ask about " + n + ".")}"
+                      >Ask on WhatsApp ↗</a
+                    ><a href="#contact" data-need="${needs[k]}">Enquire</a>
+                  </div>
                 </div>
               </article>`,
           )}
@@ -470,12 +508,10 @@ export function landing(s: Site, url: string, key: string, guides: unknown) {
       </div>
     </section>
     <section id="faq">
-      <div class="wrap duo">
-        <div>
-          ${tag("06", "FAQ")}
-          <h2>Good <em>questions.</em></h2>
-        </div>
-        <div>${questions.map(([q, a]) => faq(q, a))}</div>
+      <div class="wrap">
+        <em>before you ask</em>
+        <h2>Questions.</h2>
+        <div class="questions">${questions.map(([q, a]) => faq(q, a))}</div>
       </div>
     </section>
     <section class="yellow" id="about">
@@ -494,15 +530,31 @@ export function landing(s: Site, url: string, key: string, guides: unknown) {
           </div>
         </div>
         <figure class="card studio">
-          <img
-            src="/art/studio.webp"
-            width="960"
-            height="640"
-            alt="Illustrated workspace with a code editor, a laptop, and a notebook of website sketches"
-            loading="lazy"
-          />
+          ${
+            s.featuredReel
+              ? html`<video
+                  class="loop"
+                  aria-label="Featured reel"
+                  autoplay
+                  muted
+                  loop
+                  playsinline
+                  preload="metadata"
+                  disablepictureinpicture
+                  poster="${s.featuredReelPoster || "/art/studio.webp"}"
+                  data-src="${s.featuredReel}"
+                ></video>`
+              : html`<img
+                  src="/art/studio.webp"
+                  width="1020"
+                  height="680"
+                  alt="Illustrated workspace with a laptop and website sketches"
+                  loading="lazy"
+                />`
+          }
           <figcaption>
-            ${i("CodeXml")} From an idea to a working website
+            ${instagram}
+            ${s.featuredReel ? s.featuredReelCaption || "@your_life_turner · Real automation output" : "@your_life_turner · Inside the studio"}
           </figcaption>
         </figure>
       </div>

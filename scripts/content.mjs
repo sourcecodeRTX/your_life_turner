@@ -5,7 +5,7 @@ let sql = "";
 for (const [k, r] of starter.entries()) {
   const id = k + 1;
   sql +=
-    "INSERT INTO posts VALUES(" +
+    "INSERT INTO posts(id,slug,category,level,publish,trash,updated) VALUES(" +
     id +
     "," +
     str(r.slug) +
@@ -23,11 +23,5 @@ for (const [k, r] of starter.entries()) {
         .map(str)
         .join(",") +
       ");\n";
-  sql +=
-    "INSERT INTO prompts VALUES(" +
-    str(r.slug) +
-    "," +
-    str(JSON.stringify(r.prompt)) +
-    ");\n";
 }
 writeFileSync("migrations/0002_guides.sql", sql);

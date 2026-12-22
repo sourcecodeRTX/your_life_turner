@@ -58,15 +58,10 @@ export type Post = {
   level: string;
   publish: number | null;
   trash: number | null;
+  featured?: number;
   updated: number;
   translations: Record<string, Translation>;
 };
-export const groups = [
-  "Set up your business",
-  "Write replies",
-  "Build a simple tool",
-  "Check your setup",
-];
 export const recipes = [
   [
     "table",
@@ -267,6 +262,60 @@ export const workflows = [
       ["ListChecks", "Check seats", "2 open"],
       ["Clipboard", "Update roster", "1 row added"],
       ["Mail", "Email coach", "Sent"],
+    ],
+  ],
+] as const;
+
+// Native equivalents use built-in tools or small scripts.
+export const nativeFlows = [
+  [
+    "Staff retype the same booking questions.",
+    "Use a saved WhatsApp Business reply and confirm after checking the diary.",
+    [
+      ["wa", "Quick reply", "/table"],
+      ["Search", "Check diary", "8 PM open"],
+      ["Calendar", "Save slot", "Table 07"],
+      ["Send", "Confirm", "4 seats"],
+    ],
+  ],
+  [
+    "Finding a size means scrolling through old chats.",
+    "Look up the live stock sheet and send a checked reply with a saved shortcut.",
+    [
+      ["wa", "Size enquiry", "Size M?"],
+      ["FileText", "Sheets filter", "Size = M"],
+      ["ShoppingBag", "Check stock", "3 left"],
+      ["Send", "Quick reply", "/available"],
+    ],
+  ],
+  [
+    "You copy totals from the order sheet to an invoice.",
+    "Sheet formulas and an Apps Script trigger create the invoice on submission.",
+    [
+      ["FileText", "Google Form", "2 × ₹600"],
+      ["ReceiptText", "SUM + fee", "+ ₹50"],
+      ["CodeXml", "Apps Script", "On submit"],
+      ["CheckCheck", "PDF invoice", "₹1,250"],
+    ],
+  ],
+  [
+    "A buyer waits for your team to suggest times.",
+    "A shared Google Calendar booking page offers free slots and sends the invite.",
+    [
+      ["Globe", "Booking link", "Friday"],
+      ["Calendar", "Calendar", "Free slots"],
+      ["Clock", "Pick a time", "11 AM"],
+      ["Mail", "Auto-invite", "30 min"],
+    ],
+  ],
+  [
+    "A coach checks each message for new sign-ups.",
+    "Link Forms to Sheets and use Apps Script to check capacity and notify the coach.",
+    [
+      ["FileText", "Google Form", "Yoga"],
+      ["Clipboard", "Sheets row", "Monday"],
+      ["CodeXml", "Apps Script", "Check seats"],
+      ["Mail", "Email coach", "1 added"],
     ],
   ],
 ] as const;

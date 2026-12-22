@@ -189,6 +189,14 @@ export function compose(
     );
   return {
     destroy: () => view.destroy(),
+    embeds(type: string) {
+      const matches: { block: Block; pos: number }[] = [];
+      view.state.doc.forEach((node, pos) => {
+        if (node.type === nodes.embed && node.attrs.block.type === type)
+          matches.push({ block: node.attrs.block, pos });
+      });
+      return matches;
+    },
     commands: {
       bold: () => run(bold),
       italic: () => run(italic),
@@ -218,10 +226,11 @@ export function compose(
         view.focus();
       },
     },
-    insert(b: Block, pos?: number) {
+    insert(b: Block, pos?: number, append = false) {
       const tr = view.state.tr;
       const node = read(b);
       if (pos !== undefined) tr.replaceWith(pos, pos + 1, node);
+      else if (append) tr.insert(tr.doc.content.size, node);
       else if (tr.selection instanceof NodeSelection)
         tr.insert(tr.selection.to, node);
       else tr.replaceSelectionWith(node);

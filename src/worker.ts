@@ -1,20 +1,27 @@
+import { mcp } from "./mcp";
 import { serveMedia } from "./media";
 import { Hono } from "hono";
 import { html, raw } from "hono/html";
 import { head, foot, logo } from "./common";
 import { landing } from "./landing";
 import { config, posts, blobBase, type App, type Env } from "./db";
-import { catalog, indexPage, article, langSelect, resources } from "./reading";
+import { previews, indexPage, article, langSelect } from "./reading";
 import { languages } from "./data";
 import { api } from "./api";
 import { og } from "./og";
 const app = new Hono<App>();
+app.route("/", mcp);
 app.route("/api", api);
 app.get("/media/:key", async (c) => {
   const key = c.req.param("key"),
     base = blobBase(c.env.BLOB_READ_WRITE_TOKEN);
   if (!base) return c.notFound();
-  return serveMedia(`${base}/media/${key}`, key, c.req.header("range"));
+  return serveMedia(
+    `${base}/media/${key}`,
+    key,
+    c.req.header("range"),
+    c.req.query("download") === "1",
+  );
 });
 app.get("/admin", async (c) => {
   c.header("X-Robots-Tag", "noindex, nofollow");
@@ -47,6 +54,17 @@ app.get("/admin", async (c) => {
       </html>`,
   );
 });
+app.on(
+  "GET",
+  ["/journal", "/journal/:slug", "/journal/:slug/setup.txt"],
+  (c) => {
+    const u = new URL(c.req.url);
+    return c.redirect(
+      u.pathname.replace(/^\/journal/, "/blog") + u.search,
+      301,
+    );
+  },
+);
 app.get("*", async (c) => {
   const url = new URL(c.req.url),
     path = url.pathname,
@@ -60,7 +78,7 @@ app.get("*", async (c) => {
         "/sitemap.xml",
     );
   const list = await posts(db);
-  const setup = list.find((p) => path === "/journal/" + p.slug + "/setup.txt");
+  const setup = list.find((p) => path === "/blog/" + p.slug + "/setup.txt");
   if (setup) {
     const lang = url.searchParams.get("lang") || "en";
     const t =
@@ -86,7 +104,7 @@ app.get("*", async (c) => {
     );
   }
   const found = list.find(
-    (p) => path === "/journal/" + p.slug || path === "/og/" + p.slug + ".png",
+    (p) => path === "/blog/" + p.slug || path === "/og/" + p.slug + ".png",
   );
   const xml = (body: unknown, format = "application/xml") =>
     new Response('<?xml version="1.0" encoding="UTF-8"?>' + body, {
@@ -95,12 +113,12 @@ app.get("*", async (c) => {
   if (path === "/sitemap.xml")
     return xml(
       html`<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
-        >${["/", "/journal", "/resources", ...list.map((p) => "/journal/" + p.slug)].map((p) => html`<url><loc>${origin + p}</loc></url>`)}</urlset
+        >${["/", "/blog", ...list.map((p) => "/blog/" + p.slug)].map((p) => html`<url><loc>${origin + p}</loc></url>`)}</urlset
       >`,
     );
-  if (path === "/journal/feed.xml")
+  if (path === "/blog/feed.xml")
     return xml(
-      html`<rss version="2.0"><channel><title>${s.name}</title><link>${origin}/journal</link><description>Practical business guides</description>${list.map((p) => html`<item><title>${p.translations.en.title}</title><link>${origin}/journal/${p.slug}</link><guid>${origin}/journal/${p.slug}</guid><pubDate>${new Date(p.publish!).toUTCString()}</pubDate><description>${p.translations.en.excerpt}</description></item>`)}</channel></rss>`,
+      html`<rss version="2.0"><channel><title>${s.name}</title><link>${origin}/blog</link><description>Practical business guides</description>${list.map((p) => html`<item><title>${p.translations.en.title}</title><link>${origin}/blog/${p.slug}</link><guid>${origin}/blog/${p.slug}</guid><pubDate>${new Date(p.publish!).toUTCString()}</pubDate><description>${p.translations.en.excerpt}</description></item>`)}</channel></rss>`,
       "application/rss+xml",
     );
   if (path.startsWith("/og/"))
@@ -109,9 +127,9 @@ app.get("*", async (c) => {
       : path === "/og/home.png"
         ? og(s.name, "Websites & Automation")
         : c.notFound();
-  const journal = path === "/journal" || !!found,
+  const blog = path === "/blog" || !!found,
     l =
-      journal && Object.hasOwn(languages, url.searchParams.get("lang") || "")
+      blog && Object.hasOwn(languages, url.searchParams.get("lang") || "")
         ? url.searchParams.get("lang")!
         : "en";
   const t = found?.translations[l] || found?.translations.en;
@@ -121,30 +139,43 @@ app.get("*", async (c) => {
     body,
     script = "base";
   if (path === "/") {
-    body = landing(s, origin, c.env.TURNSTILE_SITE_KEY || "", catalog(list));
+    const featured = list.filter((p) => p.featured);
+    if (!s.featuredReel) {
+      const exists = async (file: string) => {
+        const response = await c.env.ASSETS.fetch(new URL(file, url), {
+          method: "HEAD",
+        });
+        return (
+          response.ok &&
+          !response.headers.get("content-type")?.includes("text/html")
+        );
+      };
+      if (await exists("/reels/featured.mp4")) {
+        s.featuredReel = "/reels/featured.mp4";
+        s.featuredReelPoster = (await exists("/reels/featured.webp"))
+          ? "/reels/featured.webp"
+          : "/art/studio.webp";
+      }
+    }
+    body = landing(
+      s,
+      origin,
+      c.env.TURNSTILE_SITE_KEY || "",
+      previews(featured.length ? featured : list),
+      list.map((p) => p.slug),
+    );
     script = "home";
-  } else if (path === "/journal") {
-    title = "Journal · Free business guides";
+  } else if (path === "/blog") {
+    title = "Blog · Free business guides";
     description =
       "Follow practical guides to build a website, write replies and automate daily tasks.";
     body = indexPage(list, l);
-    script = "journal";
+    script = "blog";
   } else if (found && t) {
     title = t.title;
     description = t.excerpt || "A practical guide to " + title;
     body = article(found, list, l, s, origin);
-    script = "journal";
-  } else if (path === "/resources") {
-    title = "Free prompts for small businesses";
-    description =
-      "Copy practical AI prompts for business setup, replies, software and testing.";
-    const r = await db
-      .prepare("SELECT content FROM prompts")
-      .all<{ content: string }>();
-    body = resources(
-      r.results.map((p) => JSON.parse(p.content)),
-      list,
-    );
+    script = "blog";
   } else if (path === "/menu") {
     title = "Example QR menu";
     description = "An example of a mobile menu guests can scan.";
@@ -155,7 +186,11 @@ app.get("*", async (c) => {
         <p>Chai · ₹40</p>
         <p>Dosa · ₹120</p>
         <p>Idli · ₹80</p>
-        <a class="btn" href="/journal/menu">Make a QR menu →</a>
+        <a
+          class="btn"
+          href="${list.some((p) => p.slug === "menu") ? "/blog/menu" : "/blog"}"
+          >Make a QR menu →</a
+        >
       </div>
     </div>`;
   } else return c.notFound();
@@ -188,7 +223,7 @@ app.get("*", async (c) => {
       "@type": "BreadcrumbList",
       itemListElement: [
         ["Home", origin],
-        ...(found ? [["Journal", origin + "/journal"]] : []),
+        ...(found ? [["Blog", origin + "/blog"]] : []),
         ...(path === "/" ? [] : [[title, canonical]]),
       ].map(([name, item], k) => ({
         "@type": "ListItem",
@@ -227,15 +262,15 @@ app.get("*", async (c) => {
           <link
             rel="alternate"
             type="application/rss+xml"
-            href="/journal/feed.xml"
+            href="/blog/feed.xml"
           />
-          ${journal ? Object.keys(languages).map((v) => html`<link rel="alternate" hreflang="${v}" href="${origin + path}?lang=${v}" />`) : ""}
+          ${blog ? Object.keys(languages).map((v) => html`<link rel="alternate" hreflang="${v}" href="${origin + path}?lang=${v}" />`) : ""}
           <script type="application/ld+json">
             ${raw(JSON.stringify({ "@context": "https://schema.org", "@graph": graph }).replaceAll("<", "\\u003c"))}
           </script>
         </head>
         <body data-analytics="${s.analytics}">
-          ${head(journal ? langSelect(l) : "")}
+          ${head(blog ? langSelect(l) : "")}
           <main>${body}</main>
           ${foot(s)}
           <script type="module" src="/${script}.js"></script>
@@ -244,6 +279,10 @@ app.get("*", async (c) => {
               .blur {
                 filter: none;
               }
+              #workflows [role="tablist"],
+              #workflows .modes,
+              #categories,
+              #search,
               #play,
               .toggle,
               form,
@@ -258,7 +297,7 @@ app.get("*", async (c) => {
               .bar {
                 flex-wrap: wrap;
               }
-              [role="tabpanel"][hidden] {
+              #workflows [hidden] {
                 display: block !important;
               }
             </style></noscript
@@ -272,6 +311,15 @@ export default {
   async scheduled(_event: unknown, env: Env) {
     const db = env.DB,
       now = Date.now();
+    await db.batch([
+      db.prepare("DELETE FROM mcp_codes WHERE expires<=?").bind(now),
+      db.prepare("DELETE FROM mcp_tokens WHERE refresh_expires<=?").bind(now),
+      db
+        .prepare(
+          "DELETE FROM mcp_clients WHERE created<? AND id NOT IN (SELECT client FROM mcp_tokens UNION SELECT client FROM mcp_codes)",
+        )
+        .bind(now - 90 * 86400000),
+    ]);
     await db.batch(
       [
         "DELETE FROM posts WHERE trash<?",

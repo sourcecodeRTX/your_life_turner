@@ -3,6 +3,7 @@
   "name": "your-life-turner",
   "main": "src/worker.ts",
   "compatibility_date": "2026-05-01",
+  "compatibility_flags": ["nodejs_compat"],
   "assets": { "directory": "dist", "binding": "ASSETS" },
   "d1_databases": [
     {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 
-function code(secret) {
+export function code(secret) {
   const bits = Array.from(secret, (c) =>
     "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5, "0"),
   ).join("");
@@ -111,7 +111,20 @@ export async function adminCheck(p) {
     await p.selectOption("#pick select", "/media/" + media[0]);
     await p.click("#pick button.btn:not(.light)");
     assert.equal(await p.locator(".embed img").count(), 2);
-    await insert("download", {
+    await p.click("#thumbnail");
+    await p.selectOption("#pick select", "/media/" + media[0]);
+    await p.click("#pick button.btn:not(.light)");
+    await p.locator(".thumbPreview").waitFor();
+    await p.check("#featured");
+    for (const [selector, text] of [
+      ["#setupStep", "Try this step"],
+      ["#copyPrompt", "Copy this example"],
+    ]) {
+      await p.click(selector);
+      await p.fill("#pick [name=text]", text);
+      await p.click("#pick button.btn:not(.light)");
+    }
+    await insert("pdfGuide", {
       name: "example.pdf",
       mimeType: "application/pdf",
       buffer: Buffer.from("%PDF-1.7\n%%EOF"),
@@ -121,6 +134,12 @@ export async function adminCheck(p) {
     await p.getByText("Saved · Draft", { exact: true }).waitFor();
     const post = await state();
     assert.equal(post.publish, null);
+    assert.equal(post.featured, 1);
+    assert(
+      post.translations.en.blocks.some(
+        (b) => b.type === "prompt" && b.text === "Copy this example",
+      ),
+    );
     const unsafe = structuredClone(post);
     unsafe.translations.en.blocks.push({
       type: "download",
@@ -137,7 +156,7 @@ export async function adminCheck(p) {
     );
     await p.click("#previewPost");
     const frame = p.frameLocator("iframe");
-    await frame.locator(".prose .download").waitFor();
+    await frame.locator(".prose .download").first().waitFor();
     assert.equal(
       await frame.locator(".prose strong").first().textContent(),
       "Start",
@@ -151,11 +170,11 @@ export async function adminCheck(p) {
     );
     await p.click("#publish");
     await p.getByText("Saved · Scheduled", { exact: true }).waitFor();
-    assert.equal((await p.request.get("/journal/" + slug)).status(), 404);
+    assert.equal((await p.request.get("/blog/" + slug)).status(), 404);
     await p.selectOption("#status", "Published");
     await p.click("#publish");
     await p.getByText("Saved · Published", { exact: true }).waitFor();
-    await p.goto("/journal/" + slug);
+    await p.goto("/blog/" + slug);
     assert.equal(await p.locator(".prose img").count(), 2);
     assert.match(await p.getAttribute(".prose .download", "href"), /\.pdf$/);
     assert.equal(await p.locator(".prose video").count(), 1);
@@ -165,7 +184,8 @@ export async function adminCheck(p) {
     );
     await p.goto("/admin");
     await p.getByRole("button", { name: title }).click();
-    assert.equal(await p.locator(".embed").count(), 4);
+    assert.equal(await p.locator(".embed").count(), 7);
+    assert(await p.isChecked("#featured"));
     for (const width of [1440, 390]) {
       await p.setViewportSize({ width, height: width === 390 ? 844 : 900 });
       assert(
@@ -175,6 +195,9 @@ export async function adminCheck(p) {
       );
       await p.screenshot({ path: "work/shots/" + width + "/composer.png" });
     }
+    await nav("Settings");
+    await p.getByText("MCP Access Info").waitFor();
+    await p.locator("[name=featuredReel]").waitFor();
     console.log(
       "owner auth, legacy editor, cursor upload, media reuse, PDF, reel, preview, validation, draft, schedule, publish, reopen",
     );

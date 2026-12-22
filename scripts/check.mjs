@@ -81,32 +81,63 @@ try {
       Math.abs(document.querySelector("#guides").getBoundingClientRect().top) <
       2,
   );
-  const video = p.locator("#cards video").first();
-  await p.waitForFunction(() => !document.querySelector("#cards video").paused);
-  assert(
-    await video.evaluate(
-      (v) =>
-        v.loop &&
-        v.muted &&
-        v.playsInline &&
-        !v.controls &&
-        v.poster.endsWith(".webp") &&
-        getComputedStyle(v).pointerEvents === "none",
-    ),
+  assert.deepEqual(
+    await p
+      .locator("#nav a")
+      .evaluateAll((links) =>
+        links.map((a) => [a.textContent, a.getAttribute("href")]),
+      ),
+    [
+      ["Home", "/#hero"],
+      ["Guides", "/#guides"],
+      ["Workflows", "/#workflows"],
+      ["Services", "/#services"],
+      ["Blog", "/blog"],
+    ],
   );
+  assert.equal(
+    await p
+      .locator("#guides [data-filter],#guides video, video:not(#about video)")
+      .count(),
+    0,
+  );
+  assert((await p.locator("#about video").count()) <= 1);
+  async function cards(selector, count) {
+    const list = p.locator(selector + " article.guideCard");
+    assert.equal(await list.count(), count);
+    assert(
+      await list.evaluateAll((nodes) =>
+        nodes.every((n) => {
+          const [open, setup] = n.querySelectorAll("a");
+          const rect = n.querySelector(".guideArt").getBoundingClientRect();
+          return (
+            open.target === "_blank" &&
+            open.rel === "noopener" &&
+            open.innerText.includes("Open Guide") &&
+            setup.innerText === "How to Setup" &&
+            setup.pathname.startsWith("/blog/") &&
+            Math.abs(rect.width / rect.height - 9 / 16) < 0.001
+          );
+        }),
+      ),
+    );
+  }
+  await cards("#guides", 3);
+  await p.click('#guides a[href="/blog"]');
+  await p.waitForURL("**/blog");
+  await cards("#cards", 9);
   for (const [name, count] of Object.entries({
     Restaurant: 2,
     Automation: 2,
-    Reels: 3,
+
     Clothing: 1,
     All: 9,
   })) {
     await p.click(`[data-filter="${name}"]`);
     assert.equal(await p.locator("#cards .guideCard:visible").count(), count);
   }
-  const rect = await video.boundingBox();
-  await p.mouse.click(rect.x + rect.width / 2, rect.y + rect.height / 2);
-  await p.waitForURL("**/journal/table");
+  await p.locator("#cards .guideCard .btn.light").first().click();
+  await p.waitForURL("**/blog/table");
   const setup = await p.request.get(
     await p.getAttribute(".prose .download", "href"),
   );
@@ -117,15 +148,20 @@ try {
   await p
     .locator("#workflows")
     .evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
-  await p.waitForFunction(() => document.querySelector("#cards video").paused);
-  console.log(
-    "section order, anchor, filters, video playback, card click, download, legacy link",
-  );
   for (let k = 0; k < 5; k++) {
     await p.click("#tab" + k);
-    assert(await p.isVisible("#wf" + k));
-    assert.equal(await p.locator("#wf" + k + " .node").count(), 4);
-    assert.equal(await p.locator("#wf" + k + " .wire").count(), 3);
+    const panel = p.locator("#wf" + k);
+    assert(await panel.isVisible());
+    const original = await panel.innerText();
+    await p
+      .getByRole("radio", { name: "With n8n", exact: true })
+      .press("ArrowRight");
+    assert.notEqual(original, await panel.innerText());
+    assert.match(await panel.innerText(), /Without n8n/);
+    assert.equal(await panel.locator(".node:visible").count(), 4);
+    assert.equal(await panel.locator(".wire:visible").count(), 3);
+    await p.getByRole("radio", { name: "Without n8n" }).press("ArrowLeft");
+    assert.equal(original, await panel.innerText());
   }
   await p.press("#tab4", "ArrowRight");
   assert(await p.isVisible("#wf0"));
@@ -151,6 +187,11 @@ try {
     ),
     "flip",
   );
+  assert.equal(await p.locator("#faq .duo").count(), 0);
+  assert.equal(await p.locator("#faq .questions details").count(), 6);
+  assert.equal(await p.locator("#services .deliverables").count(), 5);
+  await p.locator("[data-need]").nth(1).click();
+  assert(await p.isChecked("[name=need][value=Automation]"));
   await p.click("#faq summary");
   assert(await p.locator("#faq details[open]").count());
   await p.click("[type=submit]");
@@ -167,12 +208,12 @@ try {
   await p.waitForSelector("#fallback");
   assert((await p.getAttribute("#fallback", "href")).includes("Sample"));
   console.log("tabs FAQ validation fallback");
-  await p.goto("/journal");
+  await p.goto("/blog");
   await p.fill("#search", "WhatsApp");
   assert.equal(await p.locator("#cards .guideCard:visible").count(), 2);
   await p.selectOption("#language", "hi");
   await p.waitForURL("**?lang=hi");
-  await p.locator("#cards .guideCard").first().click();
+  await p.locator("#cards .guideCard .btn.light").first().click();
   await p.waitForSelector("article[lang=hi]");
   assert((await p.innerText("h1")).includes("बुकिंग"));
   await p.click("#bigger");
@@ -185,15 +226,12 @@ try {
   assert(
     (await p.evaluate(() => navigator.clipboard.readText())).includes("रेस्टोरेंट"),
   );
-  await p.goto("/journal/visit");
+  await p.goto("/blog/visit");
   await p.waitForSelector("[role=status]");
   assert((await p.innerText("[role=status]")).includes("English"));
   await p.selectOption("#language", "en-IN");
   await p.waitForURL("**?lang=en-IN");
-  await p.goto("/resources");
-  await p.locator("[data-copy]").first().click();
-  assert((await p.evaluate(() => navigator.clipboard.readText())).length > 500);
-  console.log("journal language fallback size search copy resources");
+  console.log("blog language fallback, size, search and prompt copy");
   const m = await page({
     viewport: { width: 360, height: 800 },
     hasTouch: true,
@@ -244,9 +282,10 @@ try {
   console.log("touch drag tap reduced motion");
   const n = await page({ javaScriptEnabled: false });
   assert(await n.locator("h1").isVisible());
-  assert.equal(await n.locator("#cards .guideCard").count(), 9);
+  assert.equal(await n.locator("#guides .guideCard").count(), 3);
   assert(await n.locator(".confirmed").first().isVisible());
   assert(await n.locator("#services").isVisible());
+  assert.equal(await n.locator("#workflows .node:visible").count(), 40);
   await n.click("summary");
   console.log("no JS");
   await adminCheck(await page({}));
