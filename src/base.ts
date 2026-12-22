@@ -55,6 +55,42 @@ document.addEventListener("click", async (e) => {
   }
 });
 export const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+const progress = $("#progress");
+const article = $(".prose");
+let recordDepth: ((percent: number) => void) | undefined;
+function updateProgress() {
+  const doc = document.documentElement;
+  const rect = article?.getBoundingClientRect();
+  const fraction = rect
+    ? (innerHeight - rect.top) / Math.max(1, rect.height)
+    : scrollY / Math.max(1, doc.scrollHeight - doc.clientHeight);
+  const value = Math.min(1, Math.max(0, fraction));
+  progress.style.transform = `scaleX(${value})`;
+  if (article) recordDepth?.(value * 100);
+}
+if (progress) {
+  window.addEventListener("scroll", updateProgress, { passive: true });
+  window.addEventListener("resize", updateProgress);
+  // Also account for lazy media, filtering, and expanding FAQ answers.
+  const resize = new ResizeObserver(updateProgress);
+  resize.observe(document.body);
+  if (article) resize.observe(article);
+  updateProgress();
+}
+function pulse() {
+  if (!progress || reduced.matches) return;
+  progress.animate(
+    [
+      { transform: "scaleX(0.08)" },
+      { transform: "scaleX(0.8)", opacity: 1, offset: 0.7 },
+      { transform: "scaleX(1)", opacity: 0 },
+    ],
+    { duration: 380, easing: "ease-out" },
+  );
+}
+// Fast local navigations can finish before the outgoing page paints.
+if (document.referrer.startsWith(location.origin + "/")) pulse();
+
 function track() {
   const reader = (localStorage.reader ??= crypto.randomUUID()),
     visit = crypto.randomUUID(),
@@ -67,17 +103,15 @@ function track() {
       keepalive: true,
     }).catch(() => {});
   event("view");
-  const article = $(".prose");
   let depth = 0,
     start = Date.now(),
     seconds = 0;
-  function scroll() {
-    if (!article) return;
-    const percent =
-      ((innerHeight - article.getBoundingClientRect().top) /
-        article.offsetHeight) *
-      100;
-    while (depth < 100 && percent >= depth + 25) event("depth", (depth += 25));
+  if (article) {
+    recordDepth = (percent) => {
+      while (depth < 100 && percent >= depth + 25)
+        event("depth", (depth += 25));
+    };
+    updateProgress();
   }
   function record() {
     if (start) {
@@ -91,8 +125,6 @@ function track() {
     if (document.hidden) record();
     else start = Date.now();
   });
-  window.addEventListener("scroll", scroll, { passive: true });
-  scroll();
   document.addEventListener("click", (e) => {
     if ((e.target as Element).closest('a[href^="https://wa.me/"]')) event("wa");
   });
@@ -185,7 +217,6 @@ function press(e: Event) {
   const el = (e.target as Element).closest<HTMLElement>(
     "a,button,summary,select,[role=slider],input[type=checkbox]",
   );
-  if (el?.matches('a[href="#top"], a[href^="/#"]')) return;
   el?.animate(
     [{ scale: "1" }, { scale: ".95", offset: 0.35 }, { scale: "1" }],
     { duration: 150, easing: "ease-out" },
@@ -202,36 +233,81 @@ reduced.addEventListener("change", () => {
 
 if (header) {
   const home = $("#hero");
+  let destination: Element | undefined;
+  const arrival = new IntersectionObserver(
+    (entries, observer) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        const title = entry.target;
+        observer.unobserve(title);
+        const targeted = title === destination;
+        if (targeted) destination = undefined;
+        if (reduced.matches || destination) continue;
+        title.animate(
+          [
+            {
+              backgroundColor: targeted ? "#ffda2266" : "transparent",
+              translate: "0 7px",
+            },
+            { backgroundColor: "transparent", translate: "0 0" },
+          ],
+          { duration: 420, easing: "ease-out" },
+        );
+      }
+    },
+    { rootMargin: "-86px 0px -40px" },
+  );
+  if (home && !reduced.matches)
+    for (const title of all(":is(#workflows, #services, #about, #faq) h2"))
+      arrival.observe(title);
+
   function jump(hash: string) {
-    if (hash === "#top" || (home && hash === "#hero")) {
-      header.classList.remove("nav-hidden");
-      window.scrollTo({ top: 0, behavior: "instant" });
-      return;
-    }
-    if (!home) return;
-    if (hash === "#library") {
+    if (destination) arrival.unobserve(destination);
+    destination = undefined;
+    const behavior = reduced.matches ? "instant" : "smooth";
+    if (hash === "#library" && home) {
       hash = "#guides";
       history.replaceState(null, "", hash);
     }
     const section = document.getElementById(hash.slice(1));
-    if (section?.matches("main>section"))
-      section.scrollIntoView({ behavior: "instant" });
+    if (home && section?.matches("main>section") && !reduced.matches) {
+      destination = $("h1,h2", section);
+      if (destination) arrival.observe(destination);
+    }
+    if (hash === "#top" || (home && hash === "#hero")) {
+      header.classList.remove("nav-hidden");
+      window.scrollTo({ top: 0, behavior });
+    } else if (home && section?.matches("main>section")) {
+      section.scrollIntoView({ behavior });
+    }
   }
   document.addEventListener("click", (e) => {
     const link = (e.target as Element).closest<HTMLAnchorElement>("a[href]");
     if (
       !link ||
       e.defaultPrevented ||
+      e.button !== 0 ||
       e.metaKey ||
       e.ctrlKey ||
       e.shiftKey ||
       e.altKey ||
-      link.origin !== location.origin ||
+      link.hasAttribute("download") ||
+      (link.target && link.target !== "_self") ||
+      link.origin !== location.origin
+    )
+      return;
+    if (
       link.pathname !== location.pathname ||
+      (link.search !== location.search && !link.hash)
+    ) {
+      pulse();
+      return;
+    }
+    if (
+      link.hash !== "#top" &&
       !(
-        link.hash === "#top" ||
-        (home &&
-          document.getElementById(link.hash.slice(1))?.matches("main>section"))
+        home &&
+        document.getElementById(link.hash.slice(1))?.matches("main>section")
       )
     )
       return;

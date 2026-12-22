@@ -235,39 +235,38 @@ export function article(
       (a, b) =>
         Number(b.category === p.category) - Number(a.category === p.category),
     );
-  return html`<div id="progress"></div>
-    <div class="wrap page">
-      <div class="postBody">
-        <div class="postHero">
-          <div class="postHeroInfo">
-            <a href="/blog" class="meta">← All blog posts</a>
-            <div class="postMeta">
-              <span class="chip">${p.category}</span><small>${date(p)}</small>
-            </div>
-            <h1 class="title">${t.title}</h1>
-            ${intro ? html`<p>${intro}</p>` : ""}
-            ${href ? html`<div class="guideFiles"><a class="btn download" href="${href}" target="_blank" rel="noopener noreferrer">${i("FileText")} Open Guide (PDF)</a></div>` : ""}
+  return html`<div class="wrap page articlePage">
+    <div class="postBody">
+      <div class="postHero">
+        <div class="postHeroInfo">
+          <a href="/blog" class="meta">← All blog posts</a>
+          <div class="postMeta">
+            <span class="chip">${p.category}</span><small>${date(p)}</small>
           </div>
-          <div class="postHeroMedia gridpaper">${thumbnail(p)}</div>
+          <h1 class="title">${t.title}</h1>
+          ${intro ? html`<p>${intro}</p>` : ""}
+          ${href ? html`<div class="guideFiles"><a class="btn download" href="${href}" target="_blank" rel="noopener noreferrer">${i("FileText")} Open Guide (PDF)</a></div>` : ""}
         </div>
-        <article class="prose">${b.map(render)}</article>
-        ${
-          preview
-            ? ""
-            : html`<div class="actions share">
-                ${copy(link + "copy", "Copy link")}<a
-                  class="btn"
-                  href="https://wa.me/?text=${encodeURIComponent(t.title + " " + link + "whatsapp")}"
-                  >Share on WhatsApp</a
-                >
-              </div>`
-        }
+        <div class="postHeroMedia gridpaper">${thumbnail(p)}</div>
       </div>
+      <article class="prose">${b.map(render)}</article>
       ${
         preview
           ? ""
-          : html` <h2>Related posts</h2>
-              ${previews(related, 3)}`
+          : html`<div class="actions share">
+              ${copy(link + "copy", "Copy link")}<a
+                class="btn"
+                href="https://wa.me/?text=${encodeURIComponent(t.title + " " + link + "whatsapp")}"
+                >Share on WhatsApp</a
+              >
+            </div>`
       }
-    </div>`;
+    </div>
+    ${
+      preview
+        ? ""
+        : html` <h2>Related posts</h2>
+            ${previews(related, 3)}`
+    }
+  </div>`;
 }

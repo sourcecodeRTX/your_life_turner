@@ -2,7 +2,7 @@ import { mcp } from "./mcp";
 import { serveMedia } from "./media";
 import { Hono } from "hono";
 import { html, raw } from "hono/html";
-import { head, foot, logo } from "./common";
+import { head, foot, logo, progress } from "./common";
 import { landing } from "./landing";
 import { config, posts, blobBase, type App, type Env } from "./db";
 import { previews, indexPage, article } from "./reading";
@@ -39,6 +39,7 @@ app.get("/admin", async (c) => {
           <link rel="stylesheet" href="/theme.css" />
         </head>
         <body id="admin">
+          ${progress}
           <header>
             <div class="wrap bar">
               ${logo}<strong>Owner dashboard</strong
@@ -162,7 +163,6 @@ app.get("*", async (c) => {
     description =
       "Follow practical guides to build a website, write replies and automate daily tasks.";
     body = indexPage(list);
-    script = "blog";
   } else if (found && t) {
     title = t.title;
     description = t.excerpt || "A practical guide to " + title;
@@ -261,7 +261,7 @@ app.get("*", async (c) => {
           </script>
         </head>
         <body data-analytics="${s.analytics}">
-          ${head()}
+          ${progress} ${head()}
           <main>${body}</main>
           ${foot(s)}
           <script type="module" src="/${script}.js"></script>

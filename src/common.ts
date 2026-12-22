@@ -169,6 +169,7 @@ export const talk = (
   label = "Message on WhatsApp",
   message?: string,
 ) => html`<a class="btn" href="${wa(s, message)}">${i("wa", 23)}${label}</a>`;
+export const progress = html`<div id="progress" aria-hidden="true"></div>`;
 export const head = () =>
   html`<header id="top">
     <div class="wrap bar">

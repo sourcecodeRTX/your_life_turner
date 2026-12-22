@@ -1131,7 +1131,7 @@ pre {
   border-radius: 8px;
   overflow-wrap: anywhere;
 }
-#progress + .page {
+.articlePage {
   padding-top: clamp(34px, 4vw, 64px);
 }
 .prose li + li {
@@ -1158,9 +1158,19 @@ pre {
 #progress {
   position: fixed;
   inset: 0 auto auto 0;
+  width: 100%;
   height: 3px;
   background: var(--y);
   z-index: 51;
+  pointer-events: none;
+  transform-origin: left;
+  transform: scaleX(0);
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* Also smooth the browser's initial fragment navigation from other pages. */
+  html:has(main > section:target) {
+    scroll-behavior: smooth;
+  }
 }
 @media (max-width: 850px) {
   .prose {
@@ -2651,9 +2661,9 @@ section:not(#hero) {
 .wire::after {
   content: "";
   position: absolute;
-  top: -6px;
+  top: var(--line-y, -1px);
   left: 50%;
-  translate: -50%;
+  translate: -50% -50%;
   width: 10px;
   height: 10px;
   background: var(--y);
@@ -2662,15 +2672,13 @@ section:not(#hero) {
 }
 [data-mode="native"] .wire::after {
   background: #dbf9de;
-  border-radius: 1px;
-  rotate: 45deg;
 }
 .node[aria-current] + .wire::after {
   background: var(--accent);
 }
 @media (prefers-reduced-motion: no-preference) {
   .wire::after {
-    animation: wireFlow 1.8s linear infinite;
+    animation: var(--flow, wireFlow) 1.8s linear infinite;
   }
   @keyframes wireFlow {
     from {
@@ -2680,10 +2688,43 @@ section:not(#hero) {
       left: 100%;
     }
   }
-  /* Follow elbows as well as straight, rotated and diagonal connectors. */
-  @supports (offset-path: shape(from 0 0, hline to 100%)) {
+  /* The fallback is positioned from the padding edge, inside the 2px border. */
+  @keyframes wireFork {
+    from {
+      left: calc(-100% - 4px);
+      top: var(--join-y);
+    }
+    25% {
+      left: -1px;
+      top: var(--join-y);
+    }
+    75% {
+      left: -1px;
+      top: var(--line-y, -1px);
+    }
+    to {
+      left: 100%;
+      top: var(--line-y, -1px);
+    }
+  }
+  @keyframes wireBend {
+    from {
+      left: -1px;
+      top: 0;
+    }
+    72% {
+      left: -1px;
+      top: var(--line-y);
+    }
+    to {
+      left: 100%;
+      top: var(--line-y);
+    }
+  }
+  /* Motion paths use the outer border box. Inset 1px to follow the stroke. */
+  @supports (offset-path: shape(from 0 1px, hline to 100%)) {
     .wire::after {
-      offset-path: var(--route, shape(from 0 0, hline to 100%));
+      offset-path: var(--route, shape(from 0 1px, hline to 100%));
       offset-rotate: 0deg;
       translate: none;
       offset-distance: 50%;
@@ -2788,32 +2829,42 @@ section:not(#hero) {
     padding-block: 32px;
   }
   .signup .wire:not(:first-of-type) {
+    --flow: wireFork;
     margin-left: 50%;
     border-left: var(--line);
   }
   .signup .wire:nth-of-type(2) {
-    --route: shape(from -100% 100%, hline to 0, vline to 0, hline to 100%);
+    --join-y: calc(100% + 1px);
+    --route: shape(
+      from -100% calc(100% + 1px),
+      hline to 1px,
+      vline to 1px,
+      hline to 100%
+    );
     align-self: end;
     height: calc(50% + 12px);
     bottom: -12px;
   }
   .signup .wire:last-of-type {
-    --route: shape(from -100% 0, hline to 0, vline to 100%, hline to 100%);
+    --join-y: 1px;
+    --line-y: calc(100% + 1px);
+    --route: shape(
+      from -100% 1px,
+      hline to 1px,
+      vline to calc(100% - 1px),
+      hline to 100%
+    );
     align-self: start;
     height: calc(50% + 12px);
     top: -12px;
     border-top: none;
     border-bottom: var(--line);
   }
-  .signup .wire:last-of-type::after {
-    top: auto;
-    bottom: -6px;
-  }
   .signup .wire:last-of-type::before {
     content: "";
     position: absolute;
-    right: 100%;
-    width: var(--link);
+    right: calc(100% + 1px);
+    width: calc(var(--link) + 1px);
     border-top: var(--line);
   }
 }
@@ -2886,7 +2937,9 @@ section:not(#hero) {
     margin-top: 24px;
   }
   .signup .wire:not(:first-of-type) {
-    --route: shape(from 0 0, vline to 100%, hline to 100%);
+    --flow: wireBend;
+    --line-y: calc(100% + 1px);
+    --route: shape(from 1px 0, vline to calc(100% - 1px), hline to 100%);
     transform: none;
     align-self: start;
     justify-self: end;
@@ -2895,10 +2948,6 @@ section:not(#hero) {
     border-top: none;
     border-left: var(--line);
     border-bottom: var(--line);
-  }
-  .signup .wire:not(:first-of-type)::after {
-    top: auto;
-    bottom: -6px;
   }
   .signup .wire:nth-of-type(2)::before {
     content: "";
@@ -3042,7 +3091,7 @@ section#faq {
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  #progress + .page {
+  .postHero {
     animation: appear 0.17s ease-out both;
   }
   .guideCard {
