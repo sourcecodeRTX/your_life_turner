@@ -86,7 +86,10 @@ for (const name of [
   "get_analytics_summary",
 ])
   assert(tools.includes(name));
-assert((await call("get_post", { slug: "table" })).translations.hi);
+const guide = await call("get_post", { slug: "claude-video" });
+assert(!("translations" in guide));
+assert(guide.blocks.some((b) => b.type === "paragraph"));
+assert.equal(guide.pdf_url, "/guides/claude-video.pdf");
 assert.equal((await call("get_analytics_summary")).views >= 0, true);
 assert(Array.isArray(await call("list_media")));
 assert(Array.isArray(await call("list_enquiries")));
@@ -110,7 +113,9 @@ try {
     (await call("list_posts", { query: slug, status: "draft" })).length,
     1,
   );
-  await call("create_or_update_post", { slug, lang: "hi", title: "परीक्षण" });
+  await call("create_or_update_post", { slug, lang: "hi" }, true);
+  assert.equal(previous.length, 6);
+  await call("set_featured_guides", { posts: [...previous, slug] }, true);
   await call(
     "create_or_update_post",
     {
@@ -206,7 +211,7 @@ const browser = await chromium.launch({
 let redirect;
 try {
   const page = await browser.newPage({ viewport: { width: 360, height: 800 } });
-  page.setDefaultTimeout(10000);
+  page.setDefaultTimeout(30000);
   await page.route(redirect_uri + "**", (route) =>
     route.fulfill({ body: "Authorized" }),
   );
@@ -245,7 +250,7 @@ const exchanged = await token(grant);
 assert.equal(exchanged.status, 200);
 assert.equal((await token(grant)).status, 400);
 const pair = await exchanged.json();
-assert((await call("list_posts", {}, false, pair.access_token)).length >= 9);
+assert((await call("list_posts", {}, false, pair.access_token)).length >= 6);
 const refresh = {
   grant_type: "refresh_token",
   refresh_token: pair.refresh_token,

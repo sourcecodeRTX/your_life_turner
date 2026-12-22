@@ -99,15 +99,13 @@ const writeSchema = z.strictObject({
   category: z.string().trim().min(1).max(80).optional(),
   level: z.string().max(80).optional(),
   excerpt: z.string().max(5000).optional(),
-  lang: z.enum(["en", "hi", "en-IN"]).default("en"),
-  translation_status: z.enum(["Ready", "Draft"]).optional(),
   status: z.enum(["draft", "published"]).optional(),
   featured_on_home: z.boolean().optional(),
   blocks: z
     .array(block)
     .max(500)
     .optional()
-    .describe("Replaces all blocks in this translation. Omit to preserve."),
+    .describe("Replaces all blocks in this post. Omit to preserve."),
   steps: z
     .array(
       z.union([
@@ -128,8 +126,8 @@ async function writePost(env: Env, d: z.infer<typeof writeSchema>) {
   const existing = d.id
     ? findPost(list, { id: d.id })
     : list.find((p) => p.slug === d.slug);
-  if (!existing && (d.lang !== "en" || !d.title?.trim()))
-    throw new InputError("Create the English title first.");
+  if (!existing && !d.title?.trim())
+    throw new InputError("Enter a title first.");
   const p: Post = existing ?? {
     id: 0,
     slug: "",
@@ -138,19 +136,15 @@ async function writePost(env: Env, d: z.infer<typeof writeSchema>) {
     updated: 0,
     trash: null,
     publish: null,
-    translations: {},
+    translations: {
+      en: { status: "Ready", title: "", excerpt: "", blocks: [] },
+    },
   };
-  if (d.slug) p.slug = d.slug;
+  if (d.slug && !existing) p.slug = d.slug;
   if (d.category) p.category = d.category;
   if (d.level !== undefined) p.level = d.level;
   if (d.featured_on_home !== undefined) p.featured = Number(d.featured_on_home);
-  const t = (p.translations[d.lang] ??= {
-    status: "Ready",
-    title: "",
-    excerpt: "",
-    blocks: [],
-  });
-  if (d.translation_status) t.status = d.translation_status;
+  const t = p.translations.en;
   if (d.title !== undefined) t.title = d.title;
   if (d.excerpt !== undefined) t.excerpt = d.excerpt;
   if (d.blocks) t.blocks = d.blocks;
@@ -368,13 +362,13 @@ function createServer(env: Env, origin: string) {
   );
   tool(
     "get_post",
-    "Read all translations and structured blocks by ID or slug.",
+    "Read post metadata and content blocks by ID or slug.",
     z.strictObject(ref),
     async (d) => {
       const p = findPost(await posts(db, true), d);
       return {
         ...metadata(p),
-        translations: p.translations,
+        blocks: p.translations.en.blocks,
         prompt: p.translations.en.blocks
           .filter((b) => b.type === "prompt")
           .map((b) => b.text)
@@ -384,7 +378,7 @@ function createServer(env: Env, origin: string) {
   );
   tool(
     "create_or_update_post",
-    "Match by ID or slug. New posts default to drafts. Use ID when changing the slug. Steps and prompt replace those block types.",
+    "Match by ID or slug. New posts default to drafts. Existing slugs stay unchanged. Steps and prompt replace those block types.",
     writeSchema,
     (d) => writePost(env, d),
   );
@@ -439,8 +433,8 @@ function createServer(env: Env, origin: string) {
   );
   tool(
     "set_featured_guides",
-    "Replace the landing selection with up to three IDs or slugs. Empty restores latest posts.",
-    z.strictObject({ posts: z.array(z.union([id, slug])).max(3) }),
+    "Replace the landing selection with up to six IDs or slugs. Empty restores latest posts.",
+    z.strictObject({ posts: z.array(z.union([id, slug])).max(6) }),
     async (d) => {
       const list = await posts(db, true);
       const selection = d.posts.map((x) =>

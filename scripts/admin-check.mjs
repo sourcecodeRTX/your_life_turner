@@ -38,13 +38,28 @@ export async function adminCheck(p) {
   );
   await p.reload();
   await p.waitForSelector("#rows");
+  assert.deepEqual(await p.locator(".dashboardNav button").allTextContents(), [
+    "Posts",
+    "New post",
+    "Enquiries",
+    "Settings",
+  ]);
   await p.click("#e1");
-  assert.equal(await p.locator(".embed img").count(), 3);
-  await p.selectOption("#locale", "hi");
-  assert.match(await p.inputValue("#title"), /बुकिंग/);
-  await p.selectOption("#locale", "en");
+  assert.equal(
+    await p
+      .locator(
+        "#locale,#duplicate,#state,#slug,#helpers,#extra,#excerpt,#level,#pick",
+      )
+      .count(),
+    0,
+  );
+  assert.equal(
+    await p.locator(".thumbPreview").getAttribute("src"),
+    "/art2/6149755400048284827.jpg",
+  );
+  assert(await p.isChecked("#featured"));
   await p.click("#previewPost");
-  await p.frameLocator("iframe").locator(".prompt").waitFor();
+  await p.frameLocator("iframe").locator(".prompt").first().waitFor();
   await p.click("#close");
   const nav = (name) => p.getByRole("button", { name, exact: true }).click();
   await nav("New post");
@@ -52,14 +67,30 @@ export async function adminCheck(p) {
   await p.waitForFunction(() => document.querySelector("#title")?.value === "");
   const title = "Test guide " + Date.now(),
     slug = title.toLowerCase().replaceAll(" ", "-");
-  const state = async () =>
+  const state = async (key = slug) =>
     (await (await p.request.get("/api/admin/state")).json()).posts.find(
-      (x) => x.slug === slug,
+      (x) => x.slug === key,
     );
   const call = (path, data) => p.request.post("/api/admin/" + path, { data });
   try {
     await p.fill("#title", title);
-    assert.equal(await p.inputValue("#slug"), slug);
+    assert.equal(
+      await p
+        .locator("#slug,#level,#excerpt,#locale,#helpers,#extra,#pick")
+        .count(),
+      0,
+    );
+    assert.equal(
+      await p.locator("#title,#coverFile,#pdfFile,.ProseMirror").count(),
+      4,
+    );
+    assert.deepEqual(await p.locator("#status option").allTextContents(), [
+      "Draft",
+      "Published",
+    ]);
+    await p.locator("#featured").click();
+    assert(!(await p.isChecked("#featured")));
+    assert.match(await p.innerText("#notice"), /Only six/);
     await p.click(".ProseMirror");
     await p.click("#bold");
     await p.keyboard.type("Start");
@@ -87,18 +118,12 @@ export async function adminCheck(p) {
         });
       return r.fulfill({
         path: key.endsWith(".mp4")
-          ? "public/reels/table.mp4"
-          : "public/reels/table.webp",
+          ? "public/reels/featured.mp4"
+          : "public/reels/featured.webp",
       });
     });
-    async function insert(name, file) {
-      await p.click("#" + name);
-      await p.setInputFiles("#pick input[type=file]", file);
-      if (name === "image") await p.fill("#pick [name=alt]", "Test image");
-      await p.click("#pick button.btn:not(.light)");
-      await p.waitForSelector("#pick", { state: "hidden" });
-    }
-    await insert("image", "public/art/check.webp");
+    await p.setInputFiles("#inlineFile", "public/art/check.webp");
+    await p.waitForSelector(".embed img");
     const nodes = await p
       .locator(".ProseMirror>*")
       .evaluateAll((ns) => ns.map((n) => n.nodeName));
@@ -107,39 +132,31 @@ export async function adminCheck(p) {
       await p.locator(".ProseMirror p").last().textContent(),
       "here",
     );
-    await p.click("#image");
-    await p.selectOption("#pick select", "/media/" + media[0]);
-    await p.click("#pick button.btn:not(.light)");
-    assert.equal(await p.locator(".embed img").count(), 2);
-    await p.click("#thumbnail");
-    await p.selectOption("#pick select", "/media/" + media[0]);
-    await p.click("#pick button.btn:not(.light)");
-    await p.locator(".thumbPreview").waitFor();
-    await p.check("#featured");
-    for (const [selector, text] of [
-      ["#setupStep", "Try this step"],
-      ["#copyPrompt", "Copy this example"],
-    ]) {
-      await p.click(selector);
-      await p.fill("#pick [name=text]", text);
-      await p.click("#pick button.btn:not(.light)");
-    }
-    await insert("pdfGuide", {
-      name: "example.pdf",
-      mimeType: "application/pdf",
-      buffer: Buffer.from("%PDF-1.7\n%%EOF"),
-    });
-    await insert("video", "public/reels/table.mp4");
+    await p.setInputFiles("#coverFile", "public/art2/6149755400048284827.jpg");
+    await p.waitForSelector(".thumbPreview:visible");
+    await p.fill("#pdfLink", "https://example.org/guide.pdf");
+    await p.click("#removePdf");
+    assert.equal(await p.inputValue("#pdfLink"), "");
+    await p.setInputFiles("#pdfFile", "public/guides/table.pdf");
+    await p.getByText("table.pdf", { exact: true }).waitFor();
+    assert.equal(media.length, 3);
     await p.click("#publish");
     await p.getByText("Saved · Draft", { exact: true }).waitFor();
     const post = await state();
     assert.equal(post.publish, null);
-    assert.equal(post.featured, 1);
-    assert(
-      post.translations.en.blocks.some(
-        (b) => b.type === "prompt" && b.text === "Copy this example",
-      ),
+    assert.equal(post.featured, 0);
+    assert.equal(post.translations.en.excerpt, "Start");
+    assert.equal(
+      post.translations.en.blocks.find((b) => b.type === "cover").alt,
+      title,
     );
+    for (const suffix of ["-2", "-3"]) {
+      const duplicate = await call("post", {
+        post: { ...post, id: 0, slug: "" },
+        action: "draft",
+      });
+      assert.equal((await duplicate.json()).slug, slug + suffix);
+    }
     const unsafe = structuredClone(post);
     unsafe.translations.en.blocks.push({
       type: "download",
@@ -150,42 +167,39 @@ export async function adminCheck(p) {
       (await call("post", { post: unsafe, action: "draft" })).status(),
       400,
     );
-    assert.equal(
-      (await call("preview", { post: unsafe, lang: "en" })).status(),
-      400,
-    );
+    assert.equal((await call("preview", { post: unsafe })).status(), 400);
     await p.click("#previewPost");
     const frame = p.frameLocator("iframe");
-    await frame.locator(".prose .download").first().waitFor();
+    await frame.locator(".download").waitFor();
     assert.equal(
       await frame.locator(".prose strong").first().textContent(),
       "Start",
     );
     await p.click("#mobile");
     await p.click("#close");
-    await p.selectOption("#status", "Scheduled");
-    await p.fill(
-      "#when",
-      new Date(Date.now() + 86400000).toISOString().slice(0, 16),
-    );
-    await p.click("#publish");
-    await p.getByText("Saved · Scheduled", { exact: true }).waitFor();
-    assert.equal((await p.request.get("/blog/" + slug)).status(), 404);
+    await p.fill("#title", title + " revised");
     await p.selectOption("#status", "Published");
     await p.click("#publish");
     await p.getByText("Saved · Published", { exact: true }).waitFor();
     await p.goto("/blog/" + slug);
-    assert.equal(await p.locator(".prose img").count(), 2);
-    assert.match(await p.getAttribute(".prose .download", "href"), /\.pdf$/);
-    assert.equal(await p.locator(".prose video").count(), 1);
+    assert.equal(await p.locator(".prose img").count(), 1);
+    assert.match(await p.getAttribute(".download", "href"), /\.pdf$/);
+    assert.equal(await p.locator(".download").count(), 1);
+    assert.equal(await p.locator("h1").innerText(), title + " revised");
     assert.equal(
       await p.locator(".prose strong").first().textContent(),
       "Start",
     );
     await p.goto("/admin");
-    await p.getByRole("button", { name: title }).click();
-    assert.equal(await p.locator(".embed").count(), 7);
-    assert(await p.isChecked("#featured"));
+    await p
+      .getByRole("button", { name: title + " revised", exact: true })
+      .click();
+    assert.equal(await p.locator(".embed").count(), 1);
+    assert.equal(await p.innerText("#pdfName"), "table.pdf");
+    assert.equal(
+      await p.locator(".thumbPreview").getAttribute("alt"),
+      title + " revised",
+    );
     for (const width of [1440, 390]) {
       await p.setViewportSize({ width, height: width === 390 ? 844 : 900 });
       assert(
@@ -193,21 +207,32 @@ export async function adminCheck(p) {
           () => document.documentElement.scrollWidth <= innerWidth,
         ),
       );
-      await p.screenshot({ path: "work/shots/" + width + "/composer.png" });
+      await p.screenshot({
+        path: "work/shots/" + width + "/composer.png",
+        fullPage: true,
+      });
     }
     await nav("Settings");
     await p.getByText("MCP Access Info").waitFor();
-    await p.locator("[name=featuredReel]").waitFor();
+    await p.locator("#featuredFile").waitFor();
+    assert.equal(
+      await p
+        .locator("select[name=featuredReel],select[name=featuredReelPoster]")
+        .count(),
+      0,
+    );
     console.log(
-      "owner auth, legacy editor, cursor upload, media reuse, PDF, reel, preview, validation, draft, schedule, publish, reopen",
+      "owner auth, editor, cursor upload, cover, PDF, preview, validation, unique slugs, draft, publish, reopen",
     );
   } finally {
-    const post = await state();
-    if (post) {
-      assert((await call("post", { post, action: "trash" })).ok());
-      assert(
-        (await call("post", { post, action: "delete", confirm: slug })).ok(),
-      );
+    for (const key of [slug, slug + "-2", slug + "-3"]) {
+      const post = await state(key);
+      if (post) {
+        assert((await call("post", { post, action: "trash" })).ok());
+        assert(
+          (await call("post", { post, action: "delete", confirm: key })).ok(),
+        );
+      }
     }
     await call("logout", {});
   }

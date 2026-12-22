@@ -154,6 +154,7 @@ const links = () =>
     ["Workflows", "/#workflows"],
     ["Services", "/#services"],
     ["Blog", "/blog"],
+    ["About", "/#about"],
   ].map(([name, url]) => html`<a href="${url}">${name}</a>`);
 export const logo = html`<a
   class="logo"
@@ -168,13 +169,12 @@ export const talk = (
   label = "Message on WhatsApp",
   message?: string,
 ) => html`<a class="btn" href="${wa(s, message)}">${i("wa", 23)}${label}</a>`;
-export const head = (extra: unknown = "") =>
+export const head = () =>
   html`<header id="top">
     <div class="wrap bar">
       ${logo}
       <nav id="nav">${links()}</nav>
-      ${extra}<a class="btn talk" href="/#contact"
-        >Let’s talk ${i("ArrowUpRight")}</a
+      <a class="btn talk" href="/#contact">Let’s talk ${i("ArrowUpRight")}</a
       ><button
         class="toggle"
         aria-controls="nav"

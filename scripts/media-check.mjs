@@ -90,13 +90,17 @@ try {
     );
   }
   const poster = new File(
-    [readFileSync("public/reels/table.webp")],
+    [readFileSync("public/reels/featured.webp")],
     "table.webp",
     { type: "image/webp" },
   );
-  const mp4 = new File([readFileSync("public/reels/table.mp4")], "table.mp4", {
-    type: "video/mp4",
-  });
+  const mp4 = new File(
+    [readFileSync("public/reels/featured.mp4")],
+    "table.mp4",
+    {
+      type: "video/mp4",
+    },
+  );
   function upload(file) {
     const form = new FormData();
     form.set("alt", "Table booking");

@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import { config, posts, blobBase, type App } from "./db";
-import { needs, types, languages, type Post } from "./data";
+import { needs, types, type Post } from "./data";
 import { keys, mime } from "./media";
 import { validatePost } from "./validation";
 import { article } from "./reading";
@@ -209,16 +209,15 @@ api.get("/admin/state", async (c) => {
   })
     .filter(([, v]) => !v)
     .map(([k]) => k);
-  const [list, inbox, media, audit] = await Promise.all([
+  const [list, inbox, audit] = await Promise.all([
     posts(DB, true),
-    ...["enquiries", "media", "audit"].map((t) =>
+    ...["enquiries", "audit"].map((t) =>
       DB.prepare("SELECT * FROM " + t + " ORDER BY created DESC").all(),
     ),
   ] as const);
   return c.json({
     posts: list,
     inbox: inbox.results,
-    media: media.results,
     audit: audit.results,
     settings: s,
     mcp: {
@@ -253,11 +252,10 @@ api.post("/admin/post", async (c) => {
   return savePost(db, p, action, confirm);
 });
 api.post("/admin/preview", async (c) => {
-  const { post, lang } = await c.req.json<any>();
+  const { post } = await c.req.json<{ post: Post }>();
   const issue = validatePost(post);
-  if (issue || !Object.hasOwn(languages, lang))
-    return c.json({ error: issue || "Invalid language." }, 400);
-  return c.html(article(post, [], lang, await config(c.env.DB), "", true));
+  if (issue) return c.json({ error: issue }, 400);
+  return c.html(article(post, [], await config(c.env.DB), "", true));
 });
 api.post("/admin/inbox", async (c) => updateLead(c.env.DB, await c.req.json()));
 api.post("/admin/settings", async (c) =>

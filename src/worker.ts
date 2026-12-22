@@ -5,8 +5,8 @@ import { html, raw } from "hono/html";
 import { head, foot, logo } from "./common";
 import { landing } from "./landing";
 import { config, posts, blobBase, type App, type Env } from "./db";
-import { previews, indexPage, article, langSelect } from "./reading";
-import { languages } from "./data";
+import { previews, indexPage, article } from "./reading";
+import { introduction } from "./data";
 import { api } from "./api";
 import { og } from "./og";
 const app = new Hono<App>();
@@ -80,10 +80,7 @@ app.get("*", async (c) => {
   const list = await posts(db);
   const setup = list.find((p) => path === "/blog/" + p.slug + "/setup.txt");
   if (setup) {
-    const lang = url.searchParams.get("lang") || "en";
-    const t =
-      (Object.hasOwn(languages, lang) && setup.translations[lang]) ||
-      setup.translations.en;
+    const t = setup.translations.en;
     c.header(
       "Content-Disposition",
       `attachment; filename="${setup.slug}-setup.txt"`,
@@ -92,7 +89,7 @@ app.get("*", async (c) => {
     return c.text(
       [
         t.title,
-        t.excerpt,
+        introduction(t),
         ...t.blocks.map((b) =>
           [b.text, b.detail, b.url, ...(b.runs || []).map((r) => r.href)]
             .filter(Boolean)
@@ -127,12 +124,7 @@ app.get("*", async (c) => {
       : path === "/og/home.png"
         ? og(s.name, "Websites & Automation")
         : c.notFound();
-  const blog = path === "/blog" || !!found,
-    l =
-      blog && Object.hasOwn(languages, url.searchParams.get("lang") || "")
-        ? url.searchParams.get("lang")!
-        : "en";
-  const t = found?.translations[l] || found?.translations.en;
+  const t = found?.translations.en;
   let title = "Websites, AI automation and business software",
     description =
       "Websites and tools for local businesses, plus free step-by-step guides for beginners.",
@@ -161,7 +153,7 @@ app.get("*", async (c) => {
       s,
       origin,
       c.env.TURNSTILE_SITE_KEY || "",
-      previews(featured.length ? featured : list),
+      previews(featured.length ? featured : list, 6),
       list.map((p) => p.slug),
     );
     script = "home";
@@ -169,12 +161,12 @@ app.get("*", async (c) => {
     title = "Blog · Free business guides";
     description =
       "Follow practical guides to build a website, write replies and automate daily tasks.";
-    body = indexPage(list, l);
+    body = indexPage(list);
     script = "blog";
   } else if (found && t) {
     title = t.title;
     description = t.excerpt || "A practical guide to " + title;
-    body = article(found, list, l, s, origin);
+    body = article(found, list, s, origin);
     script = "blog";
   } else if (path === "/menu") {
     title = "Example QR menu";
@@ -194,7 +186,7 @@ app.get("*", async (c) => {
       </div>
     </div>`;
   } else return c.notFound();
-  const canonical = origin + path + (l === "en" ? "" : "?lang=" + l),
+  const canonical = origin + path,
     image = found
       ? origin + "/og/" + found.slug + ".png"
       : s.shareImage || origin + "/og/home.png";
@@ -235,7 +227,7 @@ app.get("*", async (c) => {
   ];
   return c.html(
     html`<!doctype html>
-      <html lang="${l}">
+      <html lang="en">
         <head>
           <meta charset="utf-8" />
           <meta
@@ -264,13 +256,12 @@ app.get("*", async (c) => {
             type="application/rss+xml"
             href="/blog/feed.xml"
           />
-          ${blog ? Object.keys(languages).map((v) => html`<link rel="alternate" hreflang="${v}" href="${origin + path}?lang=${v}" />`) : ""}
           <script type="application/ld+json">
             ${raw(JSON.stringify({ "@context": "https://schema.org", "@graph": graph }).replaceAll("<", "\\u003c"))}
           </script>
         </head>
         <body data-analytics="${s.analytics}">
-          ${head(blog ? langSelect(l) : "")}
+          ${head()}
           <main>${body}</main>
           ${foot(s)}
           <script type="module" src="/${script}.js"></script>

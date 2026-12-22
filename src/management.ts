@@ -1,5 +1,5 @@
 import { config, blobBase, type Env } from "./db";
-import { type Post } from "./data";
+import { summary, type Post } from "./data";
 import { keys, mime, validateFile, https, posterKey, videoUrl } from "./media";
 import { validatePost } from "./validation";
 import { z } from "zod";
@@ -64,27 +64,22 @@ export async function savePost(
       { error: "Another edit was saved. Reload before editing." },
       409,
     );
-  if (
-    (action === "publish" || (action === "save" && old?.publish)) &&
-    (!p.slug || !p.translations.en.title.trim())
-  )
-    return result({ error: "Enter an English title and slug." }, 400);
-  if (!p.slug) p.slug = "draft-" + crypto.randomUUID();
-  if (
-    !/^[a-z0-9-]+$/.test(p.slug) ||
-    (await stmt(
-      "SELECT id FROM posts WHERE slug=? AND id!=?",
-      p.slug,
-      p.id || 0,
-    ).first())
-  )
-    return result(
-      {
-        error:
-          "Choose a unique slug with lowercase letters, digits and hyphens.",
-      },
-      400,
-    );
+  const t = p.translations.en;
+  if (!t.title.trim()) return result({ error: "Enter a title." }, 400);
+  if (!t.excerpt.trim()) t.excerpt = summary(t.blocks);
+  const automatic = !old && (!source || !p.slug);
+  const base =
+    t.title
+      .normalize("NFKD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/['’]/g, "")
+      .replace(/[^a-z0-9]+/g, "-")
+      .slice(0, 100)
+      .replace(/^-|-$/g, "") || "guide";
+  p.slug = old?.slug ?? (automatic ? base : p.slug);
+  if (!/^[a-z0-9-]+$/.test(p.slug))
+    return result({ error: "Invalid slug." }, 400);
   const publish =
     action === "publish"
       ? p.publish && p.publish > now
@@ -101,40 +96,64 @@ export async function savePost(
     !old?.featured &&
     Number(
       await stmt("SELECT count(*) AS n FROM posts WHERE featured=1").first("n"),
-    ) >= 3
+    ) >= 6
   )
     return result(
-      { error: "Unfeature another guide first. Only three can be featured." },
+      { error: "Unfeature another guide first. Only six can be featured." },
       409,
     );
-  const batch = [
-    stmt(
-      "INSERT INTO posts(id,slug,category,level,publish,trash,updated,featured) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET slug=excluded.slug,category=excluded.category,level=excluded.level,publish=excluded.publish,updated=excluded.updated,featured=excluded.featured",
-      id,
-      p.slug,
-      p.category,
-      p.level,
-      publish,
-      null,
-      now,
-      p.featured || 0,
-    ),
-  ];
-  for (const [lang, t] of Object.entries(p.translations)) {
-    batch.push(
-      stmt(
-        "INSERT OR REPLACE INTO translations VALUES(?,?,?,?,?,?)",
-        id,
-        lang,
-        lang === "en" ? "Ready" : t.status,
-        t.title,
-        t.excerpt,
-        JSON.stringify(t.blocks),
-      ),
-    );
+  const postRow = () =>
+    old
+      ? stmt(
+          "UPDATE posts SET category=?,level=?,publish=?,updated=?,featured=? WHERE id=?",
+          p.category,
+          p.level,
+          publish,
+          now,
+          p.featured || 0,
+          id,
+        )
+      : stmt(
+          "INSERT INTO posts(id,slug,category,level,publish,trash,updated,featured) VALUES(?,?,?,?,?,NULL,?,?)",
+          id,
+          p.slug,
+          p.category,
+          p.level,
+          publish,
+          now,
+          p.featured || 0,
+        );
+  // The unique constraint also serializes concurrent creates with the same title.
+  for (let suffix = 2; ; suffix++) {
+    try {
+      await db.batch([
+        postRow(),
+        stmt(
+          "INSERT OR REPLACE INTO translations VALUES(?,'en','Ready',?,?,?)",
+          id,
+          t.title,
+          t.excerpt,
+          JSON.stringify(t.blocks),
+        ),
+        log(action === "publish" && publish! > now ? "schedule" : action),
+      ]);
+      break;
+    } catch (error) {
+      if (
+        automatic &&
+        /UNIQUE constraint failed: posts\.slug/.test(String(error))
+      ) {
+        p.slug = base + "-" + suffix;
+        continue;
+      }
+      if (/Six featured guides maximum/.test(String(error)))
+        return result(
+          { error: "Unfeature another guide first. Only six can be featured." },
+          409,
+        );
+      throw error;
+    }
   }
-  batch.push(log(action === "publish" && publish! > now ? "schedule" : action));
-  await db.batch(batch);
   return result({ id, updated: now, publish, slug: p.slug });
 }
 const BLOB_API = "https://blob.vercel-storage.com";
