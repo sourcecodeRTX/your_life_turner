@@ -124,11 +124,11 @@ export async function adminCheck(p) {
           : "public/reels/featured.webp",
       });
     });
-    await p.setInputFiles("#coverFile", "public/art/check.webp");
+    await p.setInputFiles("#coverFile", "public/art/table.webp");
     const thumb = p.locator(".thumbPreview");
     await thumb.waitFor();
     await thumb.evaluate((img) => img.decode());
-    assert.equal(await thumb.getAttribute("alt"), "check.webp");
+    assert.equal(await thumb.getAttribute("alt"), "table.webp");
     await thumb.dispatchEvent("error");
     assert.match(await p.innerText("#notice"), /Thumbnail preview/);
     assert(await thumb.isHidden());
@@ -159,7 +159,7 @@ export async function adminCheck(p) {
     await p.click("#bold");
     await p.keyboard.type(" here");
     for (let i = 0; i < 4; i++) await p.keyboard.press("ArrowLeft");
-    await p.setInputFiles("#inlineFile", "public/art/check.webp");
+    await p.setInputFiles("#inlineFile", "public/art/table.webp");
     await p.waitForSelector(".embed img");
     const nodes = await p
       .locator(".ProseMirror>*")
