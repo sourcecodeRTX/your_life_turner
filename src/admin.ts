@@ -282,7 +282,8 @@ function posts() {
               (parseInt(String(metrics(a)[3])) || 0)
             : sort.value === "Status"
               ? status(a).localeCompare(status(b))
-              : b.updated - a.updated,
+              : (b.publish || b.updated) - (a.publish || a.updated) ||
+                b.id - a.id,
     );
     $("#bulk").hidden = true;
     $("#rows").innerHTML =
