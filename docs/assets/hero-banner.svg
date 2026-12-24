@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 380" width="1200" height="380" role="img" aria-label="Your Life Turner — Edge-First Websites, AI Automation, and MCP-Powered CMS">
+  <defs>
+    <pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse">
+      <path d="M 28 0 L 0 0 0 28" fill="none" stroke="#ebe2cc" stroke-width="1"/>
+    </pattern>
+    <linearGradient id="sun" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffe766"/>
+      <stop offset="100%" stop-color="#ffca18"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Outer frame offset shadow -->
+  <rect x="20" y="20" width="1166" height="346" rx="22" fill="#1b1915"/>
+  <!-- Main cream paper canvas -->
+  <rect x="12" y="12" width="1166" height="346" rx="22" fill="#fff9ec" stroke="#1b1915" stroke-width="3.5"/>
+  <rect x="14" y="14" width="1162" height="342" rx="20" fill="url(#grid)"/>
+
+  <!-- Decorative sunburst & spark accents on right -->
+  <circle cx="1010" cy="175" r="118" fill="url(#sun)" stroke="#1b1915" stroke-width="3"/>
+  <circle cx="1010" cy="175" r="98" fill="none" stroke="#1b1915" stroke-width="1.5" stroke-dasharray="6 8"/>
+
+  <!-- Mini tactile rotary dial graphic on right -->
+  <g transform="translate(1010 175)">
+    <circle cx="4" cy="6" r="68" fill="#1b1915"/>
+    <circle cx="0" cy="0" r="68" fill="#ffda22" stroke="#1b1915" stroke-width="3.5"/>
+    <circle cx="0" cy="0" r="56" fill="none" stroke="#fff3a8" stroke-width="2.5"/>
+    <!-- Dial pointer notch pointing top-right -->
+    <line x1="0" y1="-58" x2="0" y2="-36" stroke="#1b1915" stroke-width="9" stroke-linecap="round" transform="rotate(45)"/>
+    <!-- Center dark cap with yellow lightning bolt -->
+    <circle cx="0" cy="0" r="28" fill="#1b1915"/>
+    <path d="M4 -17 L-13 2 H-1 L-6 18 L14 -4 H2 L8 -17 Z" fill="#ffda22"/>
+    <!-- 4 dial stop nodes -->
+    <circle cx="-64" cy="-64" r="13" fill="#fff9ec" stroke="#1b1915" stroke-width="2.5"/>
+    <text x="-64" y="-60" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="800" fill="#1b1915">01</text>
+    <circle cx="64" cy="-64" r="13" fill="#cf3927" stroke="#1b1915" stroke-width="2.5"/>
+    <text x="64" y="-60" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="800" fill="#fff9ec">02</text>
+    <circle cx="64" cy="64" r="13" fill="#fff9ec" stroke="#1b1915" stroke-width="2.5"/>
+    <text x="64" y="68" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="800" fill="#1b1915">03</text>
+    <circle cx="-64" cy="64" r="13" fill="#fff9ec" stroke="#1b1915" stroke-width="2.5"/>
+    <text x="-64" y="68" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="800" fill="#1b1915">04</text>
+  </g>
+
+  <!-- Sparkle stars -->
+  <path d="M880 68 q3 18 18 19 -15 3 -18 20 -2 -17 -18 -20 16 -1 18 -19 Z" fill="#ffda22" stroke="#1b1915" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M1134 252 q2 13 13 14 -11 2 -13 15 -2 -13 -13 -15 11 -1 13 -14 Z" fill="#ffda22" stroke="#1b1915" stroke-width="2.2" stroke-linejoin="round"/>
+
+  <!-- Brand Mark Badge (top-left) -->
+  <g transform="translate(52 44)">
+    <rect x="3" y="3" width="222" height="44" rx="11" fill="#1b1915"/>
+    <rect x="0" y="0" width="222" height="44" rx="11" fill="#ffda22" stroke="#1b1915" stroke-width="2.5"/>
+    <!-- Inline YLT Bulb+Bolt glyph -->
+    <g transform="translate(14 6) scale(0.55)" stroke="#1e1c17" stroke-linejoin="round" stroke-linecap="round">
+      <path fill="#1e1c17" d="M22 45c0-7-10-8-10-19a18 18 0 0 1 36 0c0 10-9 13-9 19v7l-6 5h-6l-5-6z" stroke-width="3"/>
+      <path d="M19 44C19 37 9 36 9 24A18 18 0 0 1 45 24C45 35 36 36 36 44Z" fill="#fff9ec" stroke-width="3"/>
+      <path d="M29 12 18 28h8l-2 11 13-18h-9l2-9Z" stroke-width="1.3" fill="#181713"/>
+    </g>
+    <text x="54" y="27" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="900" letter-spacing="0.06em" fill="#1b1915">YOUR LIFE TURNER</text>
+  </g>
+
+  <!-- Version / Edge pill -->
+  <g transform="translate(290 49)">
+    <rect x="0" y="0" width="194" height="34" rx="9" fill="#fff3c4" stroke="#1b1915" stroke-width="2"/>
+    <circle cx="18" cy="17" r="5" fill="#cf3927"/>
+    <text x="32" y="22" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12.5" font-weight="700" fill="#1b1915">EDGE WORKER · v1.0.0</text>
+  </g>
+
+  <!-- Main Headline -->
+  <text x="52" y="152" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="48" font-weight="900" letter-spacing="-0.03em" fill="#1b1915">Turn your business.</text>
+  <text x="52" y="208" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="48" font-weight="900" letter-spacing="-0.03em" fill="#1b1915">From manual to</text>
+
+  <!-- Coral brush highlight under "automatic." -->
+  <g transform="translate(418 164)">
+    <path d="M2 40 Q124 33 262 36 L256 43 L264 50 Q116 46 4 56 L10 48 Z" fill="#ffda22"/>
+    <text x="4" y="44" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="48" font-weight="900" font-style="italic" letter-spacing="-0.03em" fill="#cf3927">automatic.</text>
+  </g>
+
+  <!-- Subtitle -->
+  <text x="52" y="254" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="18.5" font-weight="500" fill="#46433c">Websites, AI automations &amp; free step-by-step guides — powered by Cloudflare Workers,</text>
+  <text x="52" y="280" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="18.5" font-weight="500" fill="#46433c">D1 SQLite, Three.js, ProseMirror CMS, and an OAuth 2.1 Remote MCP Server.</text>
+
+  <!-- Bottom capability pills -->
+  <g transform="translate(52 304)" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12.5" font-weight="700" fill="#1b1915">
+    <rect x="0" y="0" width="198" height="32" rx="8" fill="#1b1915"/>
+    <text x="99" y="20" text-anchor="middle" fill="#ffda22">Hono v5 + Workers SSR</text>
+
+    <rect x="210" y="0" width="182" height="32" rx="8" fill="#fff3c4" stroke="#1b1915" stroke-width="2"/>
+    <text x="301" y="20" text-anchor="middle">D1 + Vercel Blob</text>
+
+    <rect x="404" y="0" width="188" height="32" rx="8" fill="#fff3c4" stroke="#1b1915" stroke-width="2"/>
+    <text x="498" y="20" text-anchor="middle">Three.js + GSAP 3</text>
+
+    <rect x="604" y="0" width="212" height="32" rx="8" fill="#cf3927" stroke="#1b1915" stroke-width="2"/>
+    <text x="710" y="20" text-anchor="middle" fill="#fff9ec">16-Tool MCP + OAuth 2.1</text>
+  </g>
+</svg>

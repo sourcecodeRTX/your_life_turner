@@ -1,10 +1,220 @@
-# Your Life Turner
+<div align="center">
+  <img src="docs/assets/hero-banner.svg" alt="Your Life Turner — Turn your business. From manual to automatic." width="100%" />
 
-A Hono Worker renders the public pages from D1. Workers Assets serves the bundled browser scripts, local fonts, illustrations and styles. Vercel Blob holds WebP images, video reels, posters and PDF downloads. The landing page, Blog and dashboard have separate browser entry points.
+  <br />
+  <br />
 
-## Local setup
+![Cloudflare Workers](https://img.shields.io/badge/Cloudflare_Workers-Edge_SSR-F38020?style=for-the-badge&logo=cloudflareworkers&logoColor=white)
+![Hono](https://img.shields.io/badge/Hono-v5.0-E36002?style=for-the-badge&logo=hono&logoColor=white)
+![Cloudflare D1](https://img.shields.io/badge/Cloudflare_D1-SQLite-F38020?style=for-the-badge&logo=cloudflare&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-7.0-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
+![Three.js](https://img.shields.io/badge/Three.js-WebGL2-000000?style=for-the-badge&logo=threedotjs&logoColor=white)
+![MCP](https://img.shields.io/badge/MCP_Server-16_Tools_+_OAuth_2.1-CF3927?style=for-the-badge)
+![Node](https://img.shields.io/badge/Node-24-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)
+![pnpm](https://img.shields.io/badge/pnpm-11.25-F69220?style=for-the-badge&logo=pnpm&logoColor=white)
 
-Use Node 24 and pnpm 11.25.0. From the project directory run
+  <p>
+    <strong>Edge-rendered agency platform, interactive automation showcase, free step-by-step builder guides, and an OAuth 2.1 MCP-powered headless CMS.</strong>
+  </p>
+
+  <p>
+    <a href="#aim-of-the-site">Aim &amp; Vision</a> •
+    <a href="#tech-stack">Tech Stack</a> •
+    <a href="#system-architecture">Architecture</a> •
+    <a href="#how-it-works">How It Works</a> •
+    <a href="#automation--workflows">Automation &amp; MCP</a> •
+    <a href="#local-setup">Local Setup</a> •
+    <a href="#deploy-to-cloudflare">Deploy</a> •
+    <a href="#verification--testing">Testing</a>
+  </p>
+</div>
+
+---
+
+## Aim of the Site
+
+Local businesses lose bookings and time every day to manual bottlenecks—missed calls, hand-calculated paper bills, static printed menus, and repetitive WhatsApp replies. **Your Life Turner** solves this from two directions in a single edge-native application:
+
+1. **For Business Owners ("From manual to automatic"):** Demonstrates real-world conversion systems—fast mobile-first websites, automated WhatsApp booking/lead flows, AI assistants grounded in business catalogues, invoice/sheet sync, and QR menus—paired with a Turnstile-protected enquiry funnel and instant WhatsApp fallback.
+2. **For Aspiring Builders ("Skill-less → Skillful"):** Publishes free, practical step-by-step guides, copyable AI prompts, downloadable A4 PDF handbooks, and plain-text setup exports so anyone can build their first website or automation before paying for custom engineering.
+3. **For AI-Assisted Operations:** Exposes a full **Model Context Protocol (`/mcp`)** control plane alongside a **ProseMirror Owner Studio (`/admin`)**, allowing either a human owner or an authorized AI agent (ChatGPT, Claude, Antigravity) to publish guides, schedule IST releases, upload validated media, triage leads, and inspect analytics.
+
+---
+
+## Tech Stack
+
+| Layer                      | Technology                                                                                           | Role in This Repository                                                                                                                                               |
+| -------------------------- | ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Edge Runtime & Routing** | Cloudflare Workers + **Hono `^5.0.3`**                                                               | Server-side HTML streaming (`hono/html`), automatic XSS escaping, REST APIs, and daily Cron triggers                                                                  |
+| **Database & Persistence** | **Cloudflare D1** (`ylt` SQLite)                                                                     | 14 tables across 5 SQL migrations storing posts, structured blocks, CRM enquiries, settings, audit logs, telemetry, sessions, and OAuth state                         |
+| **Frontend Bundling**      | **Vite `^8.4.4`** + **TypeScript `^7.0.2`**                                                          | Separate browser entry points (`home.ts`, `blog.ts`, `base.ts`, `admin.ts`, `theme.css`) served via Cloudflare Workers `ASSETS`                                       |
+| **3D, Motion & Visuals**   | **Three.js `^0.187.0`**, **GSAP `^3.15.1`**, **Lucide**, **QRCode**                                  | On-demand WebGL2 3D tactile dial, spring snap choreography, inline SSR SVG icons, and dynamic SVG QR menu generation                                                  |
+| **Rich Content Editor**    | **ProseMirror** (`model`, `state`, `view`, `commands`, `history`, `keymap`)                          | Block-based schema storing plain text + inline formatting runs (`bold`, `italic`, `HTTPS` links) with zero raw HTML injection                                         |
+| **Media & Object Storage** | **Vercel Blob REST API** + Edge Media Proxy                                                          | Client-compressed `480w`/`1200w` WebP images (`≤250 KB`), PDFs (`≤5 MB`), and `faststart` H.264 MP4/WebM reels (`≤2.5 MB`) with HTTP `206`/`416` byte-range streaming |
+| **OG Card Generation**     | **`@resvg/resvg-wasm` `^2.6.2`** + `src/font.bin`                                                    | Edge WASM SVG-to-PNG rendering (`1200×630`) for `/og/home.png` and `/og/:slug.png` using embedded Latin Archivo                                                       |
+| **AI & Remote Control**    | **`@modelcontextprotocol/sdk` `^1.32.3`** + **Zod `^4.6.6`**                                         | Streamable HTTP MCP server at `/mcp` with 16 strictly typed management tools                                                                                          |
+| **Security & Auth**        | **OAuth 2.1 + PKCE `S256`**, **PBKDF2**, **RFC 6238 TOTP**, **Cloudflare Turnstile**                 | 100k-iteration PBKDF2 passwords + 6-digit authenticator 2FA, dynamic client registration, IP rate limiting, and `siteverify` bot defense                              |
+| **Transactional Email**    | **Resend API**                                                                                       | Dispatches enquiry notifications (`7s` timeout) while preserving leads in D1 even if mail fails                                                                       |
+| **Self-Hosted Fonts**      | **Fontsource** (`Archivo`, `Bricolage Grotesque`, `DM Sans`, `Fraunces`, `JetBrains Mono`, `Caveat`) | Local `.woff2` variable fonts bundled cleanly with zero external Google Fonts round-trips                                                                             |
+| **E2E & Visual QA**        | **Playwright Core `^1.66.0`** + **Prettier `^3.10.3`**                                               | Full browser matrix (1440px → 360px), reduced-motion, no-JS, link/asset integrity, Admin CMS, simulated Blob, and OAuth/MCP lifecycle checks                          |
+
+---
+
+## System Architecture
+
+<div align="center">
+  <img src="docs/assets/architecture.svg" alt="Your Life Turner System Architecture — Client Surfaces, Cloudflare Worker, D1/Vercel Blob Storage, and Remote AI MCP Plane" width="100%" />
+</div>
+
+### Request & Rendering Flow
+
+- **Server-First Pages (`src/worker.ts`):** Every public route (`/`, `/blog`, `/blog/:slug`, `/menu`) is server-rendered directly from D1 in a single Worker round-trip with structured JSON-LD (`Organization`, `Article`, `BreadcrumbList`), dynamic `<link rel="canonical">`, RSS (`/blog/feed.xml`), `/sitemap.xml`, and `301` redirects from legacy `/journal*` URLs.
+- **Zero-JS & Reduced-Motion Resilience:** Interactive controls (`<noscript>` CSS rules and `prefers-reduced-motion` listeners) ensure all 6 featured guides, all 40 workflow nodes (5 workflows × 2 modes × 4 steps), and FAQ accordions remain readable and accessible even with JavaScript disabled or motion reduced.
+- **Media Guard Proxy (`src/media.ts`):** Uploaded assets live in Vercel Blob and are served through `/media/:key` with strict MIME allowlists, `X-Content-Type-Options: nosniff`, immutable caching (`max-age=86400`), `manual` redirect protection, inline/attachment PDF disposition, and RFC-compliant `206 Partial Content` / `416` range streaming for vertical video reels.
+
+---
+
+## How It Works
+
+### 1. Interactive Landing Experience (`src/landing.ts`, `src/home.ts`, `src/knob.ts`)
+
+- **Tactile 3D Dial:** Loads Three.js asynchronously via `requestIdleCallback` (never blocking initial paint). Renders a multi-layered beveled brass/gold WebGL2 rotary dial on demand—executing **one frame per angle change** with zero background `requestAnimationFrame` burn. Supports mouse/touch pointer capture, arrow/Home/End keyboard navigation, and seamlessly retains its SVG dial controls when WebGL2 is unavailable or `prefers-reduced-motion` is enabled.
+- **4-Scenario Switching & Live Demo Modal:** Rotating the dial switches between _WhatsApp Bookings_, _Automatic Billing_, _QR Café Menu_, and _Free Guides_. Clicking the play button on Scenario 1 launches an accessible `<dialog>` simulating a live 4-step WhatsApp table booking exchange.
+- **Live QR Menu Preview:** Generates an inline vector QR matrix (`qrcode`) pointing directly to `/menu` so visitors can scan and test a mobile menu on their phone immediately.
+- **Resilient Contact Funnel (`POST /api/enquiry`):** Validates inputs on both client and Worker, verifies Cloudflare Turnstile via `siteverify`, writes the lead to D1 `enquiries`, sends a notification via Resend, and surfaces a pre-filled WhatsApp fallback button if verification or email delivery is unavailable.
+
+### 2. Guide Library, Auto-Rotation & Dynamic OG (`src/reading.ts`, `src/og.ts`, `migrations/0005_featured_rotation.sql`)
+
+- **6-Slot Homepage Rotation:** The `/#guides` section automatically displays the **6 most recently published guides**. Publishing a new guide rotates the oldest one off the homepage into the `/blog` archive; moving a live guide back to Draft or Trash automatically promotes the next most recent guide back into slot 6.
+- **Reader Tools & Companion Files:** Every guide includes category/asset tags (`Reels`, `Downloads`), instant client-side search, one-click prompt copy buttons, a companion PDF button (`Open Guide`), and an auto-generated plain-text setup file at `/blog/:slug/setup.txt`.
+- **On-Demand WASM OG Cards:** Requests to `/og/home.png` or `/og/:slug.png` dynamically wrap the article title and category into an SVG template and rasterize a `1200×630` PNG on the edge using `@resvg/resvg-wasm` and `src/font.bin`.
+- **Consent-First Analytics (`POST /api/event`):** Disabled by default (`analytics: "off"`). When set to `"consent"`, readers see a lightweight opt-in prompt before tracking page views, scroll depth milestones (`25%`, `50%`, `75%`, `100%`), active visible read time, and WhatsApp clicks.
+
+### 3. Owner Studio CMS (`/admin`, `src/admin.ts`, `src/composer.ts`)
+
+- **Hardened Single-Owner Auth (`src/auth.ts`):** Protected by PBKDF2-HMAC-SHA256 (`100,000` iterations, constant-time compare) + 6-digit TOTP 2FA (replay-protected via `owner.last_code`), `HttpOnly` / `SameSite=Strict` cookies scoped to `/api/admin`, 30-minute sliding idle timeout, and IP-hashed rate limiting (6 attempts / 10 minutes).
+- **ProseMirror Block Composer:** Drafts autosave with optimistic concurrency checks (`updated` timestamp). Supports headings, bold, italic, bullet lists, HTTPS links, inline images, 9:16 thumbnails, and PDFs (uploaded or external HTTPS). Includes a sandboxed live preview dialog toggling between Desktop (`1280px`) and Mobile (`390px`).
+- **Browser-Side Media Optimization:** Before any upload hits the Worker, the browser scales images on `<canvas>` into `-480.webp` and `-1200.webp` variants compressed iteratively under `250 KB`, and seeks video files to `55%` duration to capture a `-480.webp` poster frame. The server re-validates magic bytes (`RIFF/WEBP`, `%PDF-..%%EOF`, WebM EBML header, and ISO BMFF `ftyp` → `moov` `avc1`/`avc3` → `mdat` faststart layout).
+- **Lead CRM, Overview & Audit Log:** Manage enquiry statuses (`New`, `Contacted`, `Proposal sent`, `Won`, `Closed`) with private notes, view 7/30/90-day SVG trend sparklines, export per-guide depth CSVs, bulk publish/draft/trash/restore guides, and inspect the full `audit` trail.
+
+---
+
+## Automation & Workflows
+
+<div align="center">
+  <img src="docs/assets/workflows.svg" alt="Your Life Turner Automation & Workflows — Dual-Mode Simulator, Lead Pipeline, MCP AI Publishing, and Cron Automation" width="100%" />
+</div>
+
+### 1. Dual-Mode Business Automation Playground (`src/data.ts`)
+
+The homepage features an interactive 5-tab workflow simulator where visitors step through real business automations in **two interchangeable modes**—showing when webhook orchestration (**With n8n**) is worth it versus when zero-cost built-in tools (**Without n8n**) get the job done:
+
+| Workflow Blueprint   | With n8n (Webhook · Retries)                                               | Without n8n (₹0 Fee · Built-in Tools)                                     |
+| -------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| **WhatsApp Booking** | Webhook → Check calendar slots → Lock Table 07 → Auto-confirm guest        | Guest chat → Check diary → Write slot → Send `/table` quick reply         |
+| **AI Lead Reply**    | New lead → AI extracts colour/size → Live inventory lookup → Staff draft   | Size enquiry → Filter Google Sheets → Read row → `/available` quick reply |
+| **Invoice Sync**     | Order webhook → Add delivery math → Append Sheets row 14 → Issue invoice   | Google Form → Sheet formula → Apps Script `on-submit` → Drive PDF invoice |
+| **Property Visits**  | Listing form → Buyer picks free slot → Block agent calendar → Email invite | Calendar booking page → Pick 11 AM → Reserve 30m → Auto-invite            |
+| **Class Sign-up**    | Form webhook → Check 18/20 capacity → Update roster → Notify coach         | Google Form → Apps Script seat count → Sheets roster → Gmail alert        |
+
+### 2. Remote MCP Server & OAuth 2.1 Automation Plane (`/mcp`, `src/mcp.ts`, `src/oauth.ts`)
+
+Connect external AI assistants directly to manage content, media, leads, and configuration over Streamable HTTP:
+
+- **Two Auth Flows:**
+  - **OAuth 2.1 + PKCE `S256` (ChatGPT / Claude connectors):** Exposes RFC discovery (`/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`), dynamic registration (`/oauth/register`, rate-limited 30/10m), CSRF-protected owner TOTP consent screen (`/oauth/authorize`), single-use 120s authorization codes, 1h Bearer access tokens, and 30-day rotating refresh tokens (`/oauth/token`).
+  - **Static Private Bearer Token (Antigravity / CLI agents):** Constant-time `timingSafeEqual` verification against `MCP_API_TOKEN`.
+- **16 Zod-Validated MCP Tools (`site:manage` scope):**
+
+| Category                 | MCP Tools                                                                                                                                         | Capabilities                                                                                                                                                                    |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Content & Publishing** | `list_posts`, `get_post`, `create_or_update_post`, `publish_post`, `unpublish_post`, `schedule_post`, `trash_post`, `restore_post`, `delete_post` | Filter by status/featured flag, mutate structured blocks/steps/prompts, schedule future **IST (`YYYY-MM-DD HH:mm`)** releases, soft-trash, or slug-confirmed permanent deletion |
+| **Media Library**        | `list_media`, `upload_media`                                                                                                                      | Track where every asset is referenced across guides/reels; upload base64 WebP variants, PDFs, or MP4/WebM reels with poster auto-fallback                                       |
+| **CRM & Analytics**      | `list_enquiries`, `update_enquiry`, `get_analytics_summary`                                                                                       | Read lead submissions, update CRM status/notes, aggregate 7/30/90-day views, read duration, 75%+ completions & WhatsApp clicks                                                  |
+| **Site Config**          | `get_site_settings`, `update_site_settings`                                                                                                       | Inspect and safely update public settings (contact info, social URLs, analytics mode, featured reel) with strict HTTPS validation                                               |
+
+### 3. Scheduled Edge Cron & Content Build Automation
+
+- **Daily Edge Garbage Collection (`wrangler.jsonc` → `"15 0 * * *"`):** Runs daily at 00:15 UTC inside `src/worker.ts` to purge expired `mcp_codes`, expired `mcp_tokens`, orphaned `mcp_clients` (>90 days), trashed `posts` (>30 days), stale `sessions` (>30 minutes), old `attempts` (>10 minutes), and old analytics `events` (>91 days).
+- **Automated Guide & PDF Compilation (`scripts/`):**
+  - `node scripts/content.mjs` compiles `src/content.ts` into deterministic SQL seed & upgrade migrations (`migrations/0002_guides.sql`, `migrations/0004_clean_guides.sql`).
+  - `CHROME=/path/to/chromium node scripts/guides.mjs` renders styled A4 PDFs with embedded Variable WOFF2 fonts directly into `public/guides/*.pdf`.
+  - `pnpm seed` (`scripts/owner.mjs`) hashes owner credentials with PBKDF2, generates a Base32 TOTP secret, writes the owner record to D1, and renders a terminal QR code.
+
+---
+
+## Project Structure
+
+```text
+your-life-turner/
+├── docs/assets/              # GitHub README vector banners & architecture diagrams
+├── migrations/               # Sequential D1 SQLite migrations (0001_schema → 0005_featured_rotation)
+├── public/
+│   ├── art/ & art2/          # Original mascot/studio WebPs & starter vertical cover images
+│   ├── guides/               # Pre-compiled companion A4 PDF guides (works without Blob creds)
+│   ├── reels/                # Default featured vertical MP4 + WebP poster
+│   ├── mark.svg & pattern.svg# Brand lightbulb-bolt mark & hero pattern
+├── scripts/
+│   ├── owner.mjs             # PBKDF2 + TOTP QR provisioning CLI
+│   ├── content.mjs           # Generates starter SQL migrations from src/content.ts
+│   ├── guides.mjs            # Headless Chromium A4 PDF generator
+│   ├── media-check.mjs       # Simulated Vercel Blob upload/range/rollback/MCP tests
+│   ├── check.mjs             # Playwright E2E (3D dial, workflows, no-JS, reduced motion, admin)
+│   ├── admin-check.mjs       # Authenticated ProseMirror CMS, preview & rotation assertions
+│   ├── links.mjs             # Crawl & hash-anchor verification across pages and assets
+│   ├── shots.mjs             # Multi-viewport responsive layout & overflow screenshot harness
+│   └── mcp-check.mjs         # MCP 16-tool lifecycle + full OAuth 2.1 PKCE S256 E2E tests
+├── src/
+│   ├── worker.ts             # Hono entrypoint, SSR HTML shell, SEO routes & scheduled cron
+│   ├── landing.ts            # Landing sections, 3D dial markup, QR menu & workflow cards
+│   ├── reading.ts            # Blog catalog, guide cards & structured block article renderer
+│   ├── api.ts                # /api/enquiry, /api/event, /api/login & /api/admin/* endpoints
+│   ├── management.ts         # Shared DB/Blob persistence, slug generation & audit helpers
+│   ├── mcp.ts                # Streamable HTTP MCP server & 16 Zod-validated tools
+│   ├── oauth.ts              # OAuth 2.1 discovery, dynamic registration, TOTP consent & PKCE
+│   ├── auth.ts               # PBKDF2 password verification, TOTP & IP rate-limit checks
+│   ├── media.ts              # Magic-byte/faststart validators & HTTP 206/416 Blob proxy
+│   ├── og.ts                 # @resvg/resvg-wasm edge OG PNG generator (using src/font.bin)
+│   ├── validation.ts         # Strict block & run validation (XSS-safe text runs)
+│   ├── db.ts                 # D1 bindings, config merging & Blob base derivation
+│   ├── data.ts & content.ts  # Shared types, 5 workflow blueprints & 6 starter guides
+│   ├── home.ts & knob.ts     # Landing interactivity, GSAP transitions & Three.js 3D dial
+│   ├── admin.ts & composer.ts# Owner dashboard SPA & ProseMirror rich-block editor
+│   ├── blog.ts & base.ts     # Reading progress, search/filtering, consent & lazy video loop
+│   └── theme.css             # Self-hosted Fontsource typography & brutalist editorial CSS
+├── owner-guide.md            # Day-to-day operational guide for managing content & leads
+├── site.config.ts            # Default public brand, WhatsApp, email, social & analytics config
+├── vite.config.ts            # Multi-entry client bundler configuration
+└── wrangler.jsonc            # Cloudflare Workers, D1 binding, Assets & Cron configuration
+```
+
+---
+
+## Configuration & Environment Secrets
+
+### Public Site Defaults (`site.config.ts` & `wrangler.jsonc`)
+
+- **`site.config.ts`**: Configure default WhatsApp number (digits with country code), professional email, HTTPS domain (no trailing slash), location, social links (empty links stay hidden), share image, and `analytics` (`"off"` or `"consent"`). Any settings saved via `/admin` Settings or `update_site_settings` in D1 take precedence over these defaults.
+- **`wrangler.jsonc`**: Verify the `DB` binding `database_id` belongs to your Cloudflare account and set your public `TURNSTILE_SITE_KEY` under `vars`. Check your hostname inside the Turnstile widget and verify your sending domain in Resend.
+
+### Environment Variables & Secrets
+
+For local testing only, place test keys in an untracked `.dev.vars` file (never commit `.dev.vars*` or `work/`). Use separate values for local and production environments:
+
+| Variable                | Required For               | Purpose                                                                                                     |
+| ----------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `BLOB_READ_WRITE_TOKEN` | Media uploads & deletions  | Vercel Blob read-write token (`vercel_blob_rw_...`)                                                         |
+| `SESSION_SECRET`        | `/admin` login & OAuth 2.1 | Random secret (`≥32` chars, e.g. `openssl rand -hex 32`) for session & OAuth HMAC digests                   |
+| `MCP_API_TOKEN`         | Bearer MCP clients         | Optional private random Bearer token granting full `site:manage` MCP tool access                            |
+| `TURNSTILE_SITE_KEY`    | Public enquiry form        | Cloudflare Turnstile public widget key (configured in `wrangler.jsonc` `vars` for production)               |
+| `TURNSTILE_SECRET`      | Enquiry verification       | Cloudflare Turnstile server `siteverify` secret (without verification, the form offers a WhatsApp fallback) |
+| `RESEND_API_KEY`        | Lead email alerts          | Resend API key verified for your sending domain (if mail fails, enquiries still stay in the D1 inbox)       |
+
+---
+
+## Local Setup
+
+**Prerequisites:** **Node 24** and **`pnpm@11.25.0`**
 
 ```sh
 pnpm install
@@ -12,32 +222,11 @@ pnpm build
 pnpm dev
 ```
 
-Open http://localhost:3000. The dev command builds the assets, applies local migrations and starts Wrangler. Restart `pnpm dev` after changing browser scripts, CSS or environment variables so Wrangler picks up the new asset manifest. The build includes a TypeScript check and dry run of the Worker.
+Open **`http://localhost:3000`**. `pnpm dev` runs the Vite production asset build, applies local D1 migrations (`pnpm migrate`), and starts Wrangler on port `3000`. Restart `pnpm dev` after modifying client scripts, CSS, or `.dev.vars` so Wrangler loads the updated asset manifest. `pnpm build` executes `vite build`, `tsc --noEmit`, and `wrangler deploy --dry-run`.
 
-Migration 0001 creates the tables. Migration 0002 seeds six English guides, 0003 adds the featured flag, historical Blog paths and OAuth storage, and 0004 raises the featured limit to six and upgrades the starter guides. The first four covers come directly from `public/art2`. The six companion PDFs in `public/guides` work without Blob credentials. About shows the configured reel, a bundled public/reels/featured.mp4 with featured.webp, or the studio illustration. The mascot and studio are original illustrations. The dial loads Three.js on demand, uses GSAP for the snap and transitions, and retains its SVG controls when WebGL is unavailable. The play icon on the first example opens the full WhatsApp conversation.
+### Create / Reset the Owner Account
 
-## Site configuration
-
-Use `site.config.ts` for contact defaults. Check the number, email, HTTPS domain without a trailing slash, location, social URLs, and optional share image. The public Instagram and email links are configured. Empty social links are hidden. Settings saved by the owner in D1 take precedence over these defaults. Set analytics to `consent` to ask readers before collecting events. It starts off.
-
-In `wrangler.jsonc`, confirm the D1 database ID belongs to the intended account and fill in the blank public Turnstile site key. Add your hostname to the Turnstile widget. Verify the sending domain with Resend. The configured professional address sends and receives enquiry mail.
-
-For local testing only put these keys into an untracked `.dev.vars` file. Use separate test values for each environment.
-
-| Name | Purpose |
-| --- | --- |
-| BLOB_READ_WRITE_TOKEN | Vercel Blob read-write token (`vercel_blob_rw_...`) for owner media uploads and deletions. |
-| MCP_API_TOKEN | Optional random, private Bearer token for full access to the management tools. |
-| SESSION_SECRET | A random secret of at least 32 characters for session token digests. Generate with `openssl rand -hex 32`. |
-| TURNSTILE_SITE_KEY | Public widget key. Set in Wrangler vars for production. |
-| TURNSTILE_SECRET | Server verification secret for the same widget. |
-| RESEND_API_KEY | Resend key allowed to send mail from your domain. |
-
-When verification is unavailable the form offers a WhatsApp fallback. If D1 saves an enquiry and mail fails, the enquiry stays in the inbox. Without a session secret, dashboard login and OAuth are disabled. Bearer access is separately controlled by MCP_API_TOKEN.
-
-## Create the owner
-
-Use a private terminal. Load OWNER_EMAIL and OWNER_PASSWORD into the environment. A password manager can generate a long unique password. For Bash, use
+Run in a private terminal with `OWNER_EMAIL` and `OWNER_PASSWORD` (minimum **14 characters**) loaded in your environment:
 
 ```sh
 read -rp "Owner email " OWNER_EMAIL
@@ -47,54 +236,104 @@ pnpm seed
 unset OWNER_PASSWORD OWNER_EMAIL
 ```
 
-The password must have at least 14 characters. Scan the terminal QR code with an authenticator and store the backup key privately. The command above targets local D1. For production repeat the steps with `pnpm seed --remote`. Reseeding replaces the single account, resets the authenticator and invalidates dashboard sessions and OAuth grants. Rotate MCP_API_TOKEN separately. Keep D1 access private because it holds the authenticator key. Never include .dev.vars or work files in source control.
+Scan the printed terminal QR code with an authenticator app and store the Base32 backup key privately. For production D1, run `pnpm seed --remote`.
+
+> **Important:** Reseeding replaces the single owner account, rotates the TOTP secret, and immediately invalidates all active dashboard sessions and MCP OAuth grants (`mcp_tokens` / `mcp_codes`). Rotate `MCP_API_TOKEN` separately via Wrangler secrets.
+
+---
 
 ## Deploy to Cloudflare
 
-1. Sign in with `pnpm exec wrangler login`. Confirm the correct account with `pnpm exec wrangler whoami`.
-2. Run `pnpm exec wrangler d1 create ylt`. Copy the returned database ID into the existing DB binding in wrangler.jsonc.
-3. Create a public Vercel Blob store in Vercel (Storage → Blob) and copy its `BLOB_READ_WRITE_TOKEN`.
-4. Fill in the site settings and Turnstile site key. Run `pnpm exec wrangler d1 migrations apply ylt --remote`, then seed the remote owner as described above.
-5. Set each secret interactively and deploy.
+1. **Authenticate Wrangler:**
+   ```sh
+   pnpm exec wrangler login
+   pnpm exec wrangler whoami
+   ```
+2. **Provision Cloudflare D1:**
+   ```sh
+   pnpm exec wrangler d1 create ylt
+   ```
+   Copy the returned `database_id` into the `DB` binding in [`wrangler.jsonc`](wrangler.jsonc).
+3. **Create a Public Vercel Blob Store:**
+   In Vercel (`Storage → Blob`), create a public store and copy its `BLOB_READ_WRITE_TOKEN`.
+4. **Apply Remote Migrations & Seed Owner:**
+   Fill in `site.config.ts` and `TURNSTILE_SITE_KEY` in `wrangler.jsonc`, then run:
+   ```sh
+   pnpm exec wrangler d1 migrations apply ylt --remote
+   pnpm seed --remote
+   ```
+5. **Configure Production Secrets & Deploy:**
+   ```sh
+   pnpm exec wrangler secret put BLOB_READ_WRITE_TOKEN
+   pnpm exec wrangler secret put SESSION_SECRET
+   pnpm exec wrangler secret put TURNSTILE_SECRET
+   pnpm exec wrangler secret put RESEND_API_KEY
+   # Optional: enable Bearer MCP access
+   pnpm exec wrangler secret put MCP_API_TOKEN
+   pnpm run deploy
+   ```
+6. **Verify Live Production:**
+   Attach your custom domain under **Workers & Pages → Domains & Routes**, confirm the hostname in Turnstile, submit a test enquiry (verifying both D1 inbox and Resend email), upload a test guide image/PDF, and inspect `/og/home.png`.
+
+### Upgrading an Existing Installation
 
 ```sh
-pnpm exec wrangler secret put BLOB_READ_WRITE_TOKEN
-pnpm exec wrangler secret put SESSION_SECRET
-pnpm exec wrangler secret put TURNSTILE_SECRET
-pnpm exec wrangler secret put RESEND_API_KEY
+pnpm install --frozen-lockfile
+pnpm migrate
+# Back up production D1 first, then apply pending remote migrations:
+pnpm exec wrangler d1 migrations apply ylt --remote
 pnpm run deploy
 ```
 
-6. Attach the configured domain under the Worker’s Domains & Routes. Check the hostname on Turnstile, submit a test enquiry and verify both the inbox and the notification. Check a media upload, the public guide, and its share image. The daily Worker trigger purges trash after 30 days and old analytics after 91 days.
+Upgrading through `0004` preserves owner posts and non-English rows while updating unmodified starter copy and ensuring 6 featured guides (`0005` enables smooth live-slot rotation without displacing drafts/scheduled posts).
 
-## Add a guide
+To regenerate starter SQL seeds or companion PDFs from `src/content.ts`:
 
-Select **New post** at `/admin`. Enter a title, choose a category and write the guide. Upload a thumbnail, a PDF or inline images directly in the editor. See [the owner guide](owner-guide.md) for publishing and scheduling.
+```sh
+node scripts/content.mjs
+pnpm build
+CHROME=/path/to/chromium node scripts/guides.mjs
+```
 
-## Upgrading an existing installation
-
-Install the locked dependencies with `pnpm install --frozen-lockfile`. Run `pnpm migrate` locally. Back up the production database, verify the DB binding and apply `pnpm exec wrangler d1 migrations apply ylt --remote` before deploying with `pnpm run deploy`. Apply all pending migrations. Existing installations through 0003 need only 0004. The upgrade keeps older posts and non-English rows, refreshes unmodified table and menu starters, and adds the four reel guides when their slugs are available. Owner selections take priority. Check the six featured slots after upgrading. Keep your current owner account. Verify an upload and open its PDF in a new tab.
-
-The editor uses ProseMirror in the dashboard. Post reads and writes use the English row in `translations`. The `blocks` column stores a JSON array. Paragraphs, headings and bullet items store plain text with optional formatting runs for bold, italic and HTTPS links. Existing step, prompt, checklist, FAQ, cover and other blocks keep their fields. Legacy reel URLs remain article links. Video and download blocks carry a URL and a plain-text label. The server validates the same data for preview and save. Hono escapes all reader-facing content. Guides without a download have a generated text file under `/blog/:slug/setup.txt`.
-
-Image IDs keep their existing suffix-free format. Images use 480 and 1200 WebP variants capped at 250 KB each. PDF and video IDs include the extension. Video posters use the same base ID with `-480.webp`. The upload endpoint accepts the original image fields or a `file` field for a PDF (5 MB) or MP4/WebM (2.5 MB). A reel also requires its WebP poster. For broad browser support, export silent H.264 MP4, for example
+To export a silent H.264 vertical reel compatible with the `faststart` validator (`≤2.5 MB`):
 
 ```sh
 ffmpeg -i input.mov -an -vf "scale=720:-2" -c:v libx264 -pix_fmt yuv420p -movflags +faststart reel.mp4
 ```
 
-For the initial guide set, `node scripts/content.mjs` generates 0002 and 0004 from `src/content.ts`. After building the fonts, run `CHROME=/path/to/chromium node scripts/guides.mjs` to regenerate the PDFs and rebuild to include them. Use a new migration or the editor for subsequent changes on databases that already applied 0004. The static font in src/font.bin is the Latin Archivo face for PNG rendering. Its OFL license is included.
+---
 
-## Remote MCP
+## Connecting Remote MCP Clients
 
-Use one public HTTPS origin for the Worker and connect to `https://YOUR-DOMAIN/mcp`. Both authentication methods grant full owner privileges including private leads and permanent deletion. Only authorize trusted clients. Review proposed changes, especially when processing customer messages.
+Expose one public HTTPS origin for the Worker and point compatible AI clients to `https://YOUR-DOMAIN/mcp`. Both auth methods grant full owner privileges (`site:manage`), including reading private enquiries and permanent deletion—only authorize trusted clients.
 
-- **ChatGPT and Claude** — Add a remote MCP app or connector using OAuth. Discovery and dynamic registration run on the Worker. Confirm the displayed callback belongs to the client, then use the seeded owner email, password and a fresh authenticator code. The server requires PKCE S256 and grants `site:manage`. Access tokens expire after an hour. Refresh tokens rotate within a 30-day grant. Removing the grant from `mcp_tokens` revokes it. Rotating SESSION_SECRET invalidates all OAuth grants and dashboard sessions.
-- **Antigravity and CLI clients** — Generate a separate random value with `openssl rand -hex 32`, store it privately and set it via `pnpm exec wrangler secret put MCP_API_TOKEN`. Choose Streamable HTTP and include `Authorization: Bearer <token>` in the client's private configuration. Replace or delete this Worker secret to revoke access. Never commit the token or paste it into chat.
-- **Media** — `upload_media` takes a filename, MIME type, standard base64 and image alt text. Supply optional WebP variants named `-480.webp` and `-1200.webp` or a video `poster`. A single WebP is reused at both sizes when variants are absent. Videos without posters use the site illustration. Large files may exceed client message limits. The dashboard supports the same storage limits.
+- **ChatGPT & Claude (OAuth 2.1 + PKCE `S256`):** Add a custom remote MCP app/connector pointing to `https://YOUR-DOMAIN/mcp`. Discovery and dynamic registration run automatically. Confirm the displayed callback URI, then approve access using your seeded owner email, password, and a fresh 6-digit TOTP code. Access tokens expire in 1 hour; refresh tokens rotate for up to 30 days.
+- **Antigravity & CLI Agents (Bearer Auth):** Generate a strong random secret (`openssl rand -hex 32`), set it via `pnpm exec wrangler secret put MCP_API_TOKEN`, and configure Streamable HTTP with `Authorization: Bearer <token>`. Revoke access anytime by rotating or deleting the secret.
 
-## Checks
+---
 
-With the development server running and no production keys, run `pnpm test`. Set CHROME to the Chromium binary if it is outside /usr/bin. Screenshots are written under work/shots. Run against a disposable local D1 database with the original starter guides only. The suite tests the media API with a simulated Blob service, checks local links and assets, and exercises the unavailable-server fallback. For the authenticated composer checks, configure a test SESSION_SECRET before starting the server, seed a disposable local owner and pass OWNER_EMAIL, OWNER_PASSWORD and OWNER_TOTP (the local seed’s Base32 key) in the test process environment. The test uses a fresh authenticator code, publishes a temporary post locally, then deletes it. Wait for the next authenticator interval before repeating. Without these variables the admin checks stop at the sign-in screen.
+## Verification & Testing
 
-Export the same disposable MCP_API_TOKEN used by local Wrangler to include initialization, all tool schemas and Bearer D1 lifecycle tests. The local owner variables also enable the OAuth consent, PKCE and token rotation checks. Run the suite sequentially so temporary posts are cleaned up before the link and viewport checks.
+Start the local dev server with disposable test keys (`pnpm dev` with no production credentials), then run the sequential verification suite:
+
+```sh
+pnpm test
+```
+
+> Set `CHROME` if Chromium is outside `/usr/bin/chromium`. Responsive layout screenshots are saved to `work/shots/`.
+
+| Suite Script              | What It Verifies                                                                                                                                                                                                                                |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scripts/media-check.mjs` | Simulated Vercel Blob uploads, magic bytes & `faststart` checks, rollback on partial poster failure, HTTP `206`/`416` byte ranges, PDF inline/attachment headers, and MCP `upload_media`                                                        |
+| `scripts/check.mjs`       | Progress bar, header reveal, Three.js/mouse/touch/keyboard dial, WhatsApp modal loop, 6-card rotation, `/blog` filters & search, 5×2 workflow simulator, Turnstile/WhatsApp fallback, reduced-motion, no-JS, `links.mjs`, and `admin-check.mjs` |
+| `scripts/shots.mjs`       | Zero horizontal overflow & viewport screenshots across `1440px`, `1920px`, `1280px`, `1024px`, `768px`, `741px`, `390px`, and `360px`                                                                                                           |
+| `scripts/mcp-check.mjs`   | CORS preflight, 401 discovery headers, JSON-RPC initialization, all 16 tool schemas, IST scheduling, HTML escaping, 6-guide rotation, plus full OAuth 2.1 DCR + PKCE `S256` + refresh-token rotation                                            |
+
+To unlock the **authenticated Admin CMS, MCP Tool, and OAuth E2E assertions**, seed a disposable local owner and export `MCP_API_TOKEN`, `OWNER_EMAIL`, `OWNER_PASSWORD`, and `OWNER_TOTP` (the Base32 key printed by `pnpm seed`) in your test shell before running `pnpm test`.
+
+---
+
+## Documentation & Author
+
+- **Owner Handbook:** See [`owner-guide.md`](owner-guide.md) for day-to-day publishing, analytics, lead management, and disaster recovery instructions.
+- **Built by:** **Ratty Ram** · Web & AI Developer · [@your_life_turner](https://www.instagram.com/your_life_turner/) · `contact@yourlifeturner.com`

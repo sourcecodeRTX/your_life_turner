@@ -1,0 +1,148 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 660" width="1200" height="660" role="img" aria-label="Your Life Turner System Architecture Diagram">
+  <defs>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#eee6d4" stroke-width="1"/>
+    </pattern>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#1b1915"/>
+    </marker>
+    <marker id="arrowRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#cf3927"/>
+    </marker>
+  </defs>
+
+  <!-- Outer card -->
+  <rect x="16" y="16" width="1172" height="632" rx="20" fill="#1b1915"/>
+  <rect x="10" y="10" width="1172" height="632" rx="20" fill="#fff9ec" stroke="#1b1915" stroke-width="3"/>
+  <rect x="12" y="12" width="1168" height="628" rx="18" fill="url(#grid)"/>
+
+  <!-- Header -->
+  <rect x="34" y="30" width="210" height="32" rx="8" fill="#ffda22" stroke="#1b1915" stroke-width="2.2"/>
+  <text x="139" y="51" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="800" fill="#1b1915">SYSTEM ARCHITECTURE</text>
+  <text x="262" y="52" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="20" font-weight="900" fill="#1b1915">Edge SSR + Dual-Plane Automation &amp; Storage</text>
+
+  <!-- COLUMN 1: CLIENT LAYER -->
+  <rect x="34" y="84" width="286" height="390" rx="14" fill="#fff3c4" stroke="#1b1915" stroke-width="2.5"/>
+  <text x="52" y="112" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12.5" font-weight="800" fill="#cf3927">01 · BROWSER ENTRY POINTS</text>
+
+  <!-- Card 1a: Landing -->
+  <rect x="52" y="128" width="250" height="98" rx="10" fill="#fff9ec" stroke="#1b1915" stroke-width="2"/>
+  <text x="66" y="151" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="15" font-weight="800" fill="#1b1915">Landing (src/home.ts)</text>
+  <text x="66" y="172" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12.5" fill="#46433c">• Three.js WebGL2 3D dial + GSAP</text>
+  <text x="66" y="190" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12.5" fill="#46433c">• 5×2 workflow playground (n8n/native)</text>
+  <text x="66" y="208" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12.5" fill="#46433c">• Enquiry form + Turnstile + WA</text>
+
+  <!-- Card 1b: Blog & Reading -->
+  <rect x="52" y="240" width="250" height="96" rx="10" fill="#fff9ec" stroke="#1b1915" stroke-width="2"/>
+  <text x="66" y="263" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="14" font-weight="800" fill="#1b1915">Guides &amp; Blog (blog.ts / base.ts)</text>
+  <text x="66" y="284" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12.5" fill="#46433c">• Instant filter, search &amp; prompt copy</text>
+  <text x="66" y="302" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12.5" fill="#46433c">• Scroll depth &amp; consent analytics</text>
+  <text x="66" y="320" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12.5" fill="#46433c">• Zero-JS progressive fallback</text>
+
+  <!-- Card 1c: Admin Studio -->
+  <rect x="52" y="350" width="250" height="108" rx="10" fill="#fff9ec" stroke="#1b1915" stroke-width="2"/>
+  <text x="66" y="373" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="15" font-weight="800" fill="#1b1915">Owner Studio (admin.ts)</text>
+  <text x="66" y="394" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12.5" fill="#46433c">• ProseMirror block editor + preview</text>
+  <text x="66" y="412" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12.5" fill="#46433c">• In-browser WebP 480/1200 encoder</text>
+  <text x="66" y="430" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12.5" fill="#46433c">• CRM inbox, sparklines &amp; CSV export</text>
+  <text x="66" y="448" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12.5" fill="#46433c">• PBKDF2 + 6-digit TOTP 2FA gate</text>
+
+  <!-- COLUMN 2: CLOUDFLARE WORKER -->
+  <rect x="386" y="84" width="420" height="390" rx="14" fill="#1b1915"/>
+  <rect x="380" y="78" width="420" height="390" rx="14" fill="#ffda22" stroke="#1b1915" stroke-width="2.5"/>
+  <text x="398" y="106" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12.5" font-weight="800" fill="#1b1915">02 · CLOUDFLARE WORKER (src/worker.ts)</text>
+
+  <!-- Inner Worker Modules -->
+  <rect x="398" y="122" width="384" height="74" rx="10" fill="#fff9ec" stroke="#1b1915" stroke-width="2"/>
+  <text x="412" y="145" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="14.5" font-weight="800" fill="#1b1915">Hono v5 SSR &amp; SEO Engine (landing.ts · reading.ts)</text>
+  <text x="412" y="165" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" fill="#46433c">/, /blog, /blog/:slug, /menu, /setup.txt</text>
+  <text x="412" y="183" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" fill="#46433c">/sitemap.xml, /blog/feed.xml, JSON-LD, /journal 301</text>
+
+  <rect x="398" y="206" width="186" height="82" rx="10" fill="#fff9ec" stroke="#1b1915" stroke-width="2"/>
+  <text x="412" y="229" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="14" font-weight="800" fill="#1b1915">REST API (/api/*)</text>
+  <text x="412" y="249" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12" fill="#46433c">• Origin &amp; MIME guard</text>
+  <text x="412" y="266" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12" fill="#46433c">• /enquiry, /event, /login</text>
+  <text x="412" y="281" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12" fill="#46433c">• /admin/* (30m idle)</text>
+
+  <rect x="596" y="206" width="186" height="82" rx="10" fill="#fff9ec" stroke="#1b1915" stroke-width="2"/>
+  <text x="610" y="229" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="14" font-weight="800" fill="#1b1915">WASM OG &amp; Assets</text>
+  <text x="610" y="249" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12" fill="#46433c">• @resvg/resvg-wasm</text>
+  <text x="610" y="266" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12" fill="#46433c">• /og/:slug.png 1200×630</text>
+  <text x="610" y="281" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12" fill="#46433c">• ASSETS dist/ + font.bin</text>
+
+  <rect x="398" y="298" width="186" height="80" rx="10" fill="#fff9ec" stroke="#1b1915" stroke-width="2"/>
+  <text x="412" y="321" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="14" font-weight="800" fill="#1b1915">Media Guard Proxy</text>
+  <text x="412" y="341" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12" fill="#46433c">• GET /media/:key</text>
+  <text x="412" y="358" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12" fill="#46433c">• Range 206 / 416 stream</text>
+  <text x="412" y="373" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12" fill="#46433c">• Faststart &amp; magic bytes</text>
+
+  <rect x="596" y="298" width="186" height="80" rx="10" fill="#fff9ec" stroke="#1b1915" stroke-width="2"/>
+  <text x="610" y="321" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="14" font-weight="800" fill="#1b1915">Auth &amp; Validation</text>
+  <text x="610" y="341" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12" fill="#46433c">• PBKDF2 100k + TOTP</text>
+  <text x="610" y="358" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12" fill="#46433c">• 6 tries / 10m IP cap</text>
+  <text x="610" y="373" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12" fill="#46433c">• Zod v4 + XSS escape</text>
+
+  <!-- Cron bar inside Worker -->
+  <rect x="398" y="388" width="384" height="62" rx="10" fill="#1b1915"/>
+  <text x="414" y="411" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="800" fill="#ffda22">CRON TRIGGER · 15 0 * * * (Daily 00:15 UTC)</text>
+  <text x="414" y="433" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="11.5" fill="#fff9ec">Purges expired OAuth tokens, 30d trash, stale sessions &amp; 91d events</text>
+
+  <!-- COLUMN 3: PERSISTENCE & EXTERNAL SERVICES -->
+  <rect x="862" y="84" width="302" height="390" rx="14" fill="#edeae1" stroke="#1b1915" stroke-width="2.5"/>
+  <text x="880" y="112" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12.5" font-weight="800" fill="#cf3927">03 · DATA &amp; INTEGRATIONS</text>
+
+  <rect x="880" y="128" width="266" height="104" rx="10" fill="#fff9ec" stroke="#1b1915" stroke-width="2"/>
+  <text x="894" y="151" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="15" font-weight="800" fill="#1b1915">Cloudflare D1 (ylt SQLite)</text>
+  <text x="894" y="172" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12.5" fill="#46433c">• 14 tables across 5 SQL migrations</text>
+  <text x="894" y="190" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12.5" fill="#46433c">• Posts, blocks, leads, settings, audit</text>
+  <text x="894" y="208" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12.5" fill="#46433c">• Owner TOTP, sessions &amp; MCP OAuth</text>
+
+  <rect x="880" y="246" width="266" height="96" rx="10" fill="#fff9ec" stroke="#1b1915" stroke-width="2"/>
+  <text x="894" y="269" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="15" font-weight="800" fill="#1b1915">Vercel Blob Store</text>
+  <text x="894" y="290" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12.5" fill="#46433c">• WebP 480/1200 variants (≤250 KB)</text>
+  <text x="894" y="308" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12.5" fill="#46433c">• Guide PDFs (≤5 MB)</text>
+  <text x="894" y="326" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12.5" fill="#46433c">• Vertical H.264/WebM reels (≤2.5 MB)</text>
+
+  <rect x="880" y="356" width="266" height="102" rx="10" fill="#fff9ec" stroke="#1b1915" stroke-width="2"/>
+  <text x="894" y="379" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="15" font-weight="800" fill="#1b1915">Trust &amp; Delivery Services</text>
+  <text x="894" y="400" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12.5" fill="#46433c">• Cloudflare Turnstile (siteverify)</text>
+  <text x="894" y="418" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12.5" fill="#46433c">• Resend API transactional lead mail</text>
+  <text x="894" y="436" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12.5" fill="#46433c">• WhatsApp deep-link resilience</text>
+
+  <!-- BOTTOM ZONE: REMOTE AI & MCP AUTOMATION PLANE -->
+  <rect x="34" y="502" width="1130" height="118" rx="14" fill="#fff9ec" stroke="#cf3927" stroke-width="2.8"/>
+  <rect x="52" y="518" width="248" height="28" rx="7" fill="#cf3927"/>
+  <text x="176" y="537" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="800" fill="#fff9ec">04 · REMOTE AI MCP PLANE</text>
+
+  <!-- MCP Clients -->
+  <rect x="52" y="556" width="278" height="48" rx="9" fill="#fff3c4" stroke="#1b1915" stroke-width="2"/>
+  <text x="191" y="577" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="13.5" font-weight="800" fill="#1b1915">ChatGPT · Claude · Antigravity</text>
+  <text x="191" y="595" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" fill="#46433c">External AI Agents &amp; CLI</text>
+
+  <!-- OAuth / Auth Gate -->
+  <rect x="378" y="518" width="336" height="86" rx="10" fill="#edeae1" stroke="#1b1915" stroke-width="2"/>
+  <text x="394" y="542" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="14" font-weight="800" fill="#1b1915">OAuth 2.1 + PKCE S256 (src/oauth.ts)</text>
+  <text x="394" y="563" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" fill="#46433c">/.well-known/oauth-* · /oauth/register</text>
+  <text x="394" y="581" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" fill="#46433c">/oauth/authorize (TOTP) · /oauth/token</text>
+  <text x="394" y="597" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" fill="#cf3927">OR timing-safe Bearer MCP_API_TOKEN</text>
+
+  <!-- MCP Server -->
+  <rect x="760" y="518" width="386" height="86" rx="10" fill="#1b1915"/>
+  <text x="778" y="543" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="14.5" font-weight="800" fill="#ffda22">Streamable HTTP MCP Server (/mcp · src/mcp.ts)</text>
+  <text x="778" y="565" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.8" fill="#fff9ec">16 Zod Tools: Posts, IST Scheduling, Media Upload,</text>
+  <text x="778" y="584" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.8" fill="#fff9ec">Lead CRM, Analytics Summary &amp; Site Settings</text>
+
+  <!-- CONNECTORS -->
+  <!-- Client <-> Worker -->
+  <line x1="320" y1="274" x2="372" y2="274" stroke="#1b1915" stroke-width="2.6" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+  <!-- Worker <-> D1/Blob/Services -->
+  <line x1="802" y1="180" x2="854" y2="180" stroke="#1b1915" stroke-width="2.6" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+  <line x1="802" y1="294" x2="854" y2="294" stroke="#1b1915" stroke-width="2.6" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+  <line x1="802" y1="406" x2="854" y2="406" stroke="#1b1915" stroke-width="2.6" marker-end="url(#arrow)"/>
+  <!-- AI Clients -> OAuth -> MCP -->
+  <line x1="330" y1="580" x2="370" y2="580" stroke="#cf3927" stroke-width="2.6" marker-end="url(#arrowRed)"/>
+  <line x1="714" y1="561" x2="752" y2="561" stroke="#cf3927" stroke-width="2.6" marker-end="url(#arrowRed)"/>
+  <!-- MCP -> Worker / D1 -->
+  <line x1="953" y1="518" x2="953" y2="480" stroke="#cf3927" stroke-width="2.6" marker-end="url(#arrowRed)"/>
+  <line x1="650" y1="518" x2="650" y2="474" stroke="#1b1915" stroke-width="2.2" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
+</svg>
