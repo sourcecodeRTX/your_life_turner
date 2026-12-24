@@ -70,18 +70,31 @@ api.post("/enquiry", async (c) => {
     return c.json({ error: "Please check the required fields." }, 400);
   data.need = d.need.join(", ");
   const token = d["cf-turnstile-response"];
-  if (!token) return c.json({ error: "Please complete verification." }, 400);
-  const check = await fetch(
-    "https://challenges.cloudflare.com/turnstile/v0/siteverify",
-    {
-      method: "POST",
-      body: new URLSearchParams({
-        secret: env.TURNSTILE_SECRET,
-        response: token,
-      }),
-    },
-  );
-  if (!((await check.json()) as any).success)
+  if (typeof token !== "string" || !token || token.length > 2048)
+    return c.json({ error: "Please complete verification." }, 400);
+  const body = new URLSearchParams({
+    secret: env.TURNSTILE_SECRET,
+    response: token,
+  });
+  const ip = c.req.header("cf-connecting-ip");
+  if (ip) body.set("remoteip", ip);
+  let verified = false;
+  try {
+    const check = await fetch(
+      "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+      {
+        method: "POST",
+        body,
+        signal: AbortSignal.timeout(10000),
+      },
+    );
+    if (!check.ok)
+      return c.json({ saved: false, error: "Verification unavailable" }, 503);
+    verified = !!((await check.json()) as any).success;
+  } catch {
+    return c.json({ saved: false, error: "Verification unavailable" }, 503);
+  }
+  if (!verified)
     return c.json({ error: "Please complete verification again." }, 400);
   const { source, ...rest } = data;
   await env.DB.prepare(

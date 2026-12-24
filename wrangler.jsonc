@@ -14,5 +14,5 @@
   ],
   "rules": [{ "type": "Data", "globs": ["**/*.bin"], "fallthrough": true }],
   "triggers": { "crons": ["15 0 * * *"] },
-  "vars": { "TURNSTILE_SITE_KEY": "" },
+  "vars": { "TURNSTILE_SITE_KEY": "0x4AAAAAAG_RuqhI_QVXMghE" },
 }
