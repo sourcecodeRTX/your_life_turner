@@ -337,17 +337,37 @@ const form = $<HTMLFormElement>("form"),
 function showWhatsApp(data: Record<string, any>) {
   fallback.hidden = false;
   const u = new URL(fallback.href);
-  u.searchParams.set(
-    "text",
-    Object.entries(data)
-      .filter(
-        ([k, v]) =>
-          (Array.isArray(v) ? v.length : v) &&
-          !["cf-turnstile-response", "source"].includes(k),
-      )
-      .map(([k, v]) => k + ": " + (Array.isArray(v) ? v.join(", ") : v))
-      .join("\n"),
-  );
+  const get = (k: string) => {
+    const v = data[k];
+    return Array.isArray(v)
+      ? v.map((x) => String(x).trim()).filter(Boolean).join(", ")
+      : typeof v === "string"
+        ? v.trim()
+        : "";
+  };
+  const contactLines = [
+    ["Name", get("name")],
+    ["Phone / Email", get("contact")],
+    ["Business", get("business")],
+    ["Business Type", get("type")],
+  ]
+    .filter(([, v]) => v)
+    .map(([k, v]) => `• *${k}:* ${v}`);
+  const scopeLines = [
+    ["Interested In", get("need")],
+    ["Budget", get("budget")],
+    ["Timeline", get("timeline")],
+  ]
+    .filter(([, v]) => v)
+    .map(([k, v]) => `• *${k}:* ${v}`);
+  const message = get("message");
+  const sections = [
+    "*New Business Enquiry — Your Life Turner*",
+    contactLines.length ? "*Contact Details*\n" + contactLines.join("\n") : "",
+    scopeLines.length ? "*Project Scope*\n" + scopeLines.join("\n") : "",
+    message ? "*Message*\n" + message : "",
+  ].filter(Boolean);
+  u.searchParams.set("text", sections.join("\n\n"));
   fallback.href = u.href;
 }
 form.onsubmit = async (e) => {
@@ -385,12 +405,12 @@ form.onsubmit = async (e) => {
       throw Error(res.error || "Unable to save your enquiry.");
     feedback.textContent =
       "Your details have been saved. We will contact you within 1–2 business days.";
-    showWhatsApp(data);
+    fallback.hidden = true;
     form.reset();
   } catch (err) {
     feedback.textContent = (err as Error).message.startsWith("Please")
       ? (err as Error).message
-      : "We couldn’t confirm a save. Please send your enquiry on WhatsApp.";
+      : "Details are not saved. Please directly message on WhatsApp.";
     showWhatsApp(data);
   } finally {
     send.disabled = false;

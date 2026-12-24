@@ -97,33 +97,104 @@ api.post("/enquiry", async (c) => {
   if (!verified)
     return c.json({ error: "Please complete verification again." }, 400);
   const { source, ...rest } = data;
+  const created = Date.now();
   await env.DB.prepare(
     "INSERT INTO enquiries(created,data,source) VALUES(?,?,?)",
   )
-    .bind(Date.now(), JSON.stringify(rest), source)
+    .bind(created, JSON.stringify(rest), source)
     .run();
-  let emailed = false;
-  if (env.RESEND_API_KEY && s.email)
-    try {
-      emailed = (
-        await fetch("https://api.resend.com/emails", {
+  const origin = s.domain || new URL(c.req.url).origin;
+  const lines = [
+    ["Name", data.name],
+    ["Phone / Email", data.contact],
+    ["Business", data.business],
+    ["Business Type", data.type],
+    ["Interested In", data.need],
+    ["Budget", data.budget],
+    ["Timeline", data.timeline],
+    ["Message", data.message],
+    ["Source", source || "/"],
+  ].filter(([, v]) => v);
+  const esc = (v: string) =>
+    v
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;");
+  const tasks: Promise<unknown>[] = [];
+  let emailIdx = -1;
+  const from = env.RESEND_FROM || s.email;
+  if (env.RESEND_API_KEY && s.email && from) {
+    emailIdx = tasks.length;
+    tasks.push(
+      fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer " + env.RESEND_API_KEY,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          from,
+          to: [s.email],
+          ...(data.contact.includes("@") ? { reply_to: data.contact } : {}),
+          subject: `New enquiry: ${data.name} (${data.business})`,
+          text:
+            lines.map(([k, v]) => `${k}: ${v}`).join("\n") +
+            `\n\nOpen dashboard: ${origin}/admin#enquiries`,
+          html:
+            `<h2>New website enquiry</h2><table style="border-collapse:collapse;font-family:sans-serif">` +
+            lines
+              .map(
+                ([k, v]) =>
+                  `<tr><td style="padding:6px 12px 6px 0;font-weight:700;vertical-align:top">${esc(k)}</td><td style="padding:6px 0">${esc(v)}</td></tr>`,
+              )
+              .join("") +
+            `</table><p><a href="${esc(origin)}/admin#enquiries">Open Enquiries in Owner dashboard</a></p>`,
+        }),
+        signal: AbortSignal.timeout(7000),
+      }),
+    );
+  }
+  if (env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) {
+    tasks.push(
+      fetch(
+        `https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`,
+        {
           method: "POST",
-          headers: {
-            Authorization: "Bearer " + env.RESEND_API_KEY,
-            "Content-Type": "application/json",
-          },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            from: s.email,
-            to: [s.email],
-            subject: "Website enquiry",
-            text: Object.entries(data)
-              .map(([k, v]) => k + ": " + v)
-              .join("\n"),
+            chat_id: env.TELEGRAM_CHAT_ID,
+            parse_mode: "HTML",
+            disable_web_page_preview: true,
+            text:
+              `<b>New Website Enquiry</b>\n\n` +
+              lines.map(([k, v]) => `<b>${esc(k)}:</b> ${esc(v)}`).join("\n") +
+              `\n\n<a href="${esc(origin)}/admin#enquiries">Open Owner Dashboard</a>`,
           }),
           signal: AbortSignal.timeout(7000),
-        })
-      ).ok;
-    } catch {}
+        },
+      ),
+    );
+  }
+  if (env.ENQUIRY_WEBHOOK_URL && /^https:\/\//.test(env.ENQUIRY_WEBHOOK_URL)) {
+    tasks.push(
+      fetch(env.ENQUIRY_WEBHOOK_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          event: "enquiry.created",
+          created,
+          source: source || "/",
+          data: rest,
+        }),
+        signal: AbortSignal.timeout(7000),
+      }),
+    );
+  }
+  const settled = tasks.length ? await Promise.allSettled(tasks) : [];
+  const emailed =
+    emailIdx >= 0 &&
+    settled[emailIdx]?.status === "fulfilled" &&
+    (settled[emailIdx] as PromiseFulfilledResult<Response>).value.ok;
   return c.json({ saved: true, emailed });
 });
 api.post("/event", async (c) => {
@@ -188,20 +259,30 @@ api.use("/admin/*", async (c, next) => {
     token = getCookie(c, "owner");
   if (!secret || !token) return c.json({ error: "Sign in required." }, 401);
   const id = await digest(secret, token);
-  if (
-    !(
-      await c.env.DB.prepare("UPDATE sessions SET seen=? WHERE id=? AND seen>?")
-        .bind(Date.now(), id, Date.now() - 1800000)
-        .run()
-    ).meta.changes
-  )
-    return c.json({ error: "Session expired." }, 401);
+  const active = c.req.method === "GET" && c.req.path.endsWith("/inbox-check")
+    ? !!(
+        await c.env.DB.prepare("SELECT id FROM sessions WHERE id=? AND seen>?")
+          .bind(id, Date.now() - 1800000)
+          .first()
+      )
+    : !!(
+        await c.env.DB.prepare("UPDATE sessions SET seen=? WHERE id=? AND seen>?")
+          .bind(Date.now(), id, Date.now() - 1800000)
+          .run()
+      ).meta.changes;
+  if (!active) return c.json({ error: "Session expired." }, 401);
   if (c.req.path.endsWith("/logout")) {
     await c.env.DB.prepare("DELETE FROM sessions WHERE id=?").bind(id).run();
     deleteCookie(c, "owner", { path: "/api/admin" });
     return c.json({ ok: true });
   }
   await next();
+});
+api.get("/admin/inbox-check", async (c) => {
+  const row = await c.env.DB.prepare(
+    "SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN status='New' THEN 1 ELSE 0 END),0) AS unread, COALESCE(MAX(id),0) AS latestId FROM enquiries",
+  ).first<{ total: number; unread: number; latestId: number }>();
+  return c.json(row || { total: 0, unread: 0, latestId: 0 });
 });
 api.get("/admin/state", async (c) => {
   const {
@@ -237,6 +318,13 @@ api.get("/admin/state", async (c) => {
       bearer: !!c.env.MCP_API_TOKEN,
       oauth: !!c.env.SESSION_SECRET && c.env.SESSION_SECRET.length >= 32,
       endpoint: new URL("/mcp", c.req.url).href,
+    },
+    alerts: {
+      email: !!(RESEND_API_KEY && s.email),
+      telegram: !!(c.env.TELEGRAM_BOT_TOKEN && c.env.TELEGRAM_CHAT_ID),
+      webhook: !!(
+        c.env.ENQUIRY_WEBHOOK_URL && /^https:\/\//.test(c.env.ENQUIRY_WEBHOOK_URL)
+      ),
     },
     missing,
   });

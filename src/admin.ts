@@ -20,11 +20,15 @@ type Dashboard = {
   settings: Site;
   missing: string[];
   mcp: { endpoint: string; bearer: boolean; oauth: boolean };
+  alerts?: { email: boolean; telegram: boolean; webhook: boolean };
 };
 let db: Dashboard,
   stats: Row[] = [],
   range = 30,
-  leave: (() => Promise<boolean>) | null = null;
+  leave: (() => Promise<boolean>) | null = null,
+  inboxTimer: number | undefined,
+  knownLatestId = 0,
+  knownUnread = 0;
 const esc = (v: unknown = "") =>
   String(v ?? "")
     .replaceAll("&", "&amp;")
@@ -77,10 +81,12 @@ async function request(path: string, data?: unknown): Promise<any> {
     ? await res.json()
     : await res.text();
   if (res.status === 401 && path !== "login") {
+    stopInboxWatch();
     login();
     throw Error("Sign in again.");
   }
-  if (res.ok && path.startsWith("admin/")) resetIdleTimer();
+  if (res.ok && path.startsWith("admin/") && path !== "admin/inbox-check")
+    resetIdleTimer();
   if (!res.ok) throw Error(value.error || "Request failed. Please retry.");
   return value;
 }
@@ -89,7 +95,81 @@ window.onunhandledrejection = (e) => {
   e.preventDefault();
   say(e.reason?.message || "Unable to complete this action.");
 };
+function stopInboxWatch() {
+  clearInterval(inboxTimer);
+  inboxTimer = undefined;
+}
+function syncEnquiryIndicators(unreadCount?: number) {
+  const count =
+    unreadCount ??
+    (db?.inbox || []).filter((r) => (r.status || "New") === "New").length;
+  const enqBtn = all(".dashboardNav button")[2];
+  if (enqBtn) {
+    if (count > 0) enqBtn.setAttribute("data-badge", String(count));
+    else enqBtn.removeAttribute("data-badge");
+  }
+  document.title =
+    !out.hidden && count > 0
+      ? `(${count}) Owner dashboard | Your Life Turner`
+      : "Owner dashboard | Your Life Turner";
+  const banner = $("#enqBanner");
+  if (banner) {
+    banner.hidden = count === 0 || current.view === "enquiries";
+    if (!banner.hidden) {
+      $("strong", banner).textContent =
+        `${count} new ${count === 1 ? "enquiry" : "enquiries"} waiting`;
+    }
+  }
+}
+function startInboxWatch() {
+  if (inboxTimer) return;
+  inboxTimer = window.setInterval(async () => {
+    if (out.hidden || document.hidden) return;
+    try {
+      const res = await fetch("/api/admin/inbox-check");
+      if (res.status === 401) {
+        stopInboxWatch();
+        login();
+        say("Session expired. Sign in again.");
+        return;
+      }
+      if (!res.ok) return;
+      const check = (await res.json()) as {
+        total: number;
+        unread: number;
+        latestId: number;
+      };
+      const arrived = check.latestId > knownLatestId;
+      knownLatestId = Math.max(knownLatestId, check.latestId);
+      knownUnread = check.unread;
+      syncEnquiryIndicators(check.unread);
+      if (arrived) {
+        say(
+          "New enquiry received! Open Enquiries to review the customer details.",
+        );
+        if (
+          "Notification" in window &&
+          Notification.permission === "granted" &&
+          localStorage.getItem("ylt_alerts") === "1"
+        ) {
+          new Notification("New Website Enquiry — Your Life Turner", {
+            body: `${check.unread} new ${check.unread === 1 ? "enquiry" : "enquiries"} in your Owner dashboard.`,
+          });
+        }
+        if (current.view === "enquiries") {
+          const editingNotes = document.activeElement?.closest(".enqBody");
+          if (!editingNotes) {
+            db = await api("state");
+            inbox();
+          }
+        }
+      }
+    } catch {}
+  }, 30000);
+}
 function login() {
+  stopInboxWatch();
+  document.title = "Owner dashboard | Your Life Turner";
   navigation++;
   disposeEditor?.();
   leave = null;
@@ -104,6 +184,8 @@ function login() {
 }
 out.onclick = async () => {
   if (leave && !(await leave())) return;
+  stopInboxWatch();
+  document.title = "Owner dashboard | Your Life Turner";
   await api("logout", {});
   location.reload();
 };
@@ -179,16 +261,26 @@ async function show(view: string, index?: number) {
   leave = null;
   db = data;
   stats = metrics;
+  knownLatestId = Math.max(
+    knownLatestId,
+    ...db.inbox.map((r) => Number(r.id) || 0),
+    0,
+  );
+  knownUnread = db.inbox.filter((r) => (r.status || "New") === "New").length;
   recordView(view, index);
   say(editing && !post ? "This post is no longer available." : "");
   const page = post ? "posts" : (view as keyof typeof views);
   const [name, render] = views[page];
   out.hidden = false;
   root.innerHTML = `<nav class="dashboardNav" aria-label="Dashboard">${pages.map((key) => `<button aria-pressed="${page === key}">${views[key][0]}</button>`).join("")}</nav>
+  <div id="enqBanner" class="enqNotice" hidden><strong></strong><button type="button" class="btn" id="openEnqBanner">Open Enquiries →</button></div>
   <div id="panel"><h1>${name}</h1><div id="view"></div></div>`;
   all(".dashboardNav button").forEach(
     (b, i) => (b.onclick = () => show(pages[i])),
   );
+  $("#openEnqBanner").onclick = () => show("enquiries");
+  syncEnquiryIndicators(knownUnread);
+  startInboxWatch();
   if (view === "settings" && db.missing.length)
     $("#panel").insertAdjacentHTML(
       "afterbegin",
@@ -196,6 +288,11 @@ async function show(view: string, index?: number) {
         esc(db.missing.join(", ")) +
         "</p>",
     );
+  if (page === "enquiries") {
+    enqOpenId = null;
+    enqFilter = "All";
+    enqQuery = "";
+  }
   if (post) editor(post);
   else render();
 }
@@ -678,31 +775,253 @@ function editor(original?: Post) {
     return true;
   };
 }
+const leadStatuses = ["New", "Contacted", "Proposal sent", "Won", "Closed"] as const;
+let enqFilter = "All",
+  enqQuery = "",
+  enqOpenId: number | null = null;
+
+function parseLead(raw: string) {
+  try {
+    return JSON.parse(raw) as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+function replyAction(contact: string) {
+  const clean = contact.trim();
+  if (!clean) return "";
+  if (clean.includes("@"))
+    return `<a class="btn light enqReply" href="mailto:${esc(clean)}">Reply by Email</a>`;
+  const digits = clean.replace(/\D/g, "");
+  if (digits.length < 7) return "";
+  const waNum =
+    digits.length === 10 && db.settings.whatsapp.startsWith("91")
+      ? "91" + digits
+      : digits;
+  return `<a class="btn light enqReply" target="_blank" rel="noopener" href="https://wa.me/${esc(waNum)}">Reply on WhatsApp</a>`;
+}
 function inbox() {
-  $("#view").innerHTML =
-    db.inbox
-      .map(
-        (r) =>
-          `<article class="card pad"><strong>${date(r.created)} · ${esc(r.source)}</strong>${Object.entries(
-            JSON.parse(r.data),
-          )
-            .map(([k, v]) => `<p><b>${esc(k)}</b>　${esc(v)}</p>`)
-            .join(
-              "",
-            )}<label>Status<select id="s${r.id}">${options(["New", "Contacted", "Proposal sent", "Won", "Closed"], r.status)}</select></label><label>Notes<textarea id="n${r.id}">${esc(r.notes)}</textarea></label>${btn("save" + r.id, "Save")}</article>`,
-      )
-      .join("") || "<p>No enquiries yet.</p>";
-  db.inbox.forEach(
-    (r) =>
-      ($("#save" + r.id).onclick = async () => {
-        await api("inbox", {
-          id: r.id,
-          status: $<HTMLSelectElement>("#s" + r.id).value,
-          notes: $<HTMLTextAreaElement>("#n" + r.id).value,
-        });
-        say("Enquiry saved.");
-      }),
+  const alerts = db.alerts || { email: false, telegram: false, webhook: false };
+  const browserAllowed =
+    "Notification" in window &&
+    Notification.permission === "granted" &&
+    localStorage.getItem("ylt_alerts") === "1";
+  const counts = Object.fromEntries(
+    leadStatuses.map((s) => [
+      s,
+      db.inbox.filter((r) => (r.status || "New") === s).length,
+    ]),
   );
+  const arrowSvg = `<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`;
+  $("#view").innerHTML = `
+    <div class="enqAlertBar">
+      <div class="enqChannels">
+        <strong>Instant alerts</strong>
+        <span class="enqChip ${alerts.email ? "on" : ""}">Email · ${alerts.email ? "Active" : "Not set"}</span>
+        <span class="enqChip ${alerts.telegram ? "on" : ""}">Telegram · ${alerts.telegram ? "Active" : "Not set"}</span>
+        <span class="enqChip ${alerts.webhook ? "on" : ""}">Webhook · ${alerts.webhook ? "Active" : "Not set"}</span>
+      </div>
+      <div class="enqAlertActions">
+        ${"Notification" in window ? `<button type="button" class="btn light" id="enqBrowserAlert">${browserAllowed ? "Desktop alerts: On" : "Enable desktop alerts"}</button>` : ""}
+        <button type="button" class="btn light" id="enqRefresh">Refresh</button>
+      </div>
+    </div>
+    <div class="enqBar">
+      <div class="enqFilters" role="group" aria-label="Filter enquiries by status">
+        <button type="button" class="enqPill" data-filter="All" aria-pressed="${enqFilter === "All"}">All <b>${db.inbox.length}</b></button>
+        ${leadStatuses
+          .map(
+            (s) =>
+              `<button type="button" class="enqPill" data-filter="${esc(s)}" data-status="${esc(s)}" aria-pressed="${enqFilter === s}">${esc(s)} <b>${counts[s]}</b></button>`,
+          )
+          .join("")}
+      </div>
+      <input type="search" id="enqFind" placeholder="Search name, business, contact…" value="${esc(enqQuery)}" aria-label="Search enquiries">
+    </div>
+    <div id="enqList" class="enqList"></div>`;
+
+  const listEl = $("#enqList");
+  const findEl = $<HTMLInputElement>("#enqFind");
+
+  function renderCards() {
+    const q = enqQuery.trim().toLowerCase();
+    const rows = db.inbox.filter((r) => {
+      const statusVal = r.status || "New";
+      if (enqFilter !== "All" && statusVal !== enqFilter) return false;
+      if (!q) return true;
+      const d = parseLead(r.data);
+      return [
+        d.name,
+        d.business,
+        d.contact,
+        d.type,
+        d.need,
+        d.message,
+        r.notes,
+        statusVal,
+      ]
+        .join(" ")
+        .toLowerCase()
+        .includes(q);
+    });
+
+    if (!rows.length) {
+      listEl.innerHTML = `<p class="enqEmpty">${db.inbox.length ? "No enquiries match this filter." : "No enquiries yet."}</p>`;
+      return;
+    }
+
+    listEl.innerHTML = rows
+      .map((r) => {
+        const d = parseLead(r.data);
+        const statusVal = r.status || "New";
+        const isOpen = enqOpenId === r.id;
+        const tiles = [
+          ["Phone / Email", d.contact || "—"],
+          ["Business", d.business || "—"],
+          ["Business Type", d.type || "—"],
+          ["Interested In", d.need || "—"],
+          ["Budget", d.budget || "Not specified"],
+          ["Timeline", d.timeline || "Not specified"],
+          ["Submitted", date(r.created) + " IST"],
+          ["Source", r.source || "/"],
+        ];
+        return `<article class="card enqCard${isOpen ? " open" : ""}" data-id="${r.id}" data-status="${esc(statusVal)}">
+          <button type="button" class="enqHead" aria-expanded="${isOpen}" aria-controls="enqBody-${r.id}">
+            <span class="enqCol enqWho">
+              <strong>${esc(d.name || "Enquiry #" + r.id)}</strong>
+              <small>${esc(d.business || "—")}${d.type ? " · " + esc(d.type) : ""}</small>
+            </span>
+            <span class="enqCol enqInfo">
+              <span>${esc(d.contact || "—")}</span>
+              <small>${esc(d.need || "—")}</small>
+            </span>
+            <span class="enqCol enqMeta">
+              <span>${esc(date(r.created))}</span>
+              <small>IST</small>
+            </span>
+            <span class="enqStatus" data-status="${esc(statusVal)}">${esc(statusVal)}</span>
+            <span class="enqArrow" aria-hidden="true">${arrowSvg}</span>
+          </button>
+          <div class="enqBody" id="enqBody-${r.id}"${isOpen ? "" : " hidden"}>
+            <div class="enqGrid">
+              ${tiles
+                .map(
+                  ([k, v]) =>
+                    `<div class="enqTile"><small>${esc(k)}</small><strong>${esc(v)}</strong></div>`,
+                )
+                .join("")}
+            </div>
+            ${d.message ? `<div class="enqMessage"><small>Message</small><p>${esc(d.message)}</p></div>` : ""}
+            <div class="enqActions">
+              <label>Status<select id="s${r.id}">${options([...leadStatuses], statusVal)}</select></label>
+              <label class="enqNotes">Notes<textarea id="n${r.id}" rows="2" placeholder="Add follow-up notes…">${esc(r.notes)}</textarea></label>
+              <div class="enqBtns">
+                ${replyAction(d.contact || "")}
+                ${btn("save" + r.id, "Save", false)}
+              </div>
+            </div>
+          </div>
+        </article>`;
+      })
+      .join("");
+
+    all<HTMLButtonElement>(".enqHead", listEl).forEach((headBtn) => {
+      headBtn.onclick = () => {
+        const card = headBtn.closest<HTMLElement>(".enqCard")!;
+        const id = Number(card.dataset.id);
+        const willOpen = enqOpenId !== id;
+        enqOpenId = willOpen ? id : null;
+        all<HTMLElement>(".enqCard", listEl).forEach((c) => {
+          const open = Number(c.dataset.id) === enqOpenId;
+          c.classList.toggle("open", open);
+          $(".enqHead", c).setAttribute("aria-expanded", String(open));
+          $<HTMLElement>(".enqBody", c).hidden = !open;
+        });
+      };
+    });
+
+    rows.forEach((r) => {
+      const saveBtn = $<HTMLButtonElement>("#save" + r.id, listEl);
+      saveBtn.onclick = async () => {
+        const nextStatus = $<HTMLSelectElement>("#s" + r.id, listEl).value;
+        const nextNotes = $<HTMLTextAreaElement>("#n" + r.id, listEl).value;
+        saveBtn.disabled = true;
+        try {
+          await api("inbox", {
+            id: r.id,
+            status: nextStatus,
+            notes: nextNotes,
+          });
+          r.status = nextStatus;
+          r.notes = nextNotes;
+          knownUnread = db.inbox.filter(
+            (x) => (x.status || "New") === "New",
+          ).length;
+          syncEnquiryIndicators(knownUnread);
+          inbox();
+          say("Enquiry saved.");
+        } finally {
+          saveBtn.disabled = false;
+        }
+      };
+    });
+  }
+
+  renderCards();
+
+  all<HTMLButtonElement>(".enqPill", $("#view")).forEach((pill) => {
+    pill.onclick = () => {
+      enqFilter = pill.dataset.filter || "All";
+      all<HTMLButtonElement>(".enqPill", $("#view")).forEach((p) =>
+        p.setAttribute("aria-pressed", String(p === pill)),
+      );
+      renderCards();
+    };
+  });
+
+  findEl.oninput = () => {
+    enqQuery = findEl.value;
+    renderCards();
+  };
+
+  $("#enqRefresh").onclick = async () => {
+    enqOpenId = null;
+    db = await api("state");
+    knownLatestId = Math.max(
+      knownLatestId,
+      ...db.inbox.map((r) => Number(r.id) || 0),
+      0,
+    );
+    knownUnread = db.inbox.filter(
+      (r) => (r.status || "New") === "New",
+    ).length;
+    syncEnquiryIndicators(knownUnread);
+    inbox();
+    say("Enquiries refreshed.");
+  };
+
+  const alertBtn = $("#enqBrowserAlert") as HTMLButtonElement | undefined;
+  if (alertBtn) {
+    alertBtn.onclick = async () => {
+      if (localStorage.getItem("ylt_alerts") === "1") {
+        localStorage.removeItem("ylt_alerts");
+        alertBtn.textContent = "Enable desktop alerts";
+        say("Desktop alerts paused.");
+        return;
+      }
+      const perm =
+        Notification.permission === "granted"
+          ? "granted"
+          : await Notification.requestPermission();
+      if (perm === "granted") {
+        localStorage.setItem("ylt_alerts", "1");
+        alertBtn.textContent = "Desktop alerts: On";
+        say("Desktop alerts enabled while the dashboard is open.");
+      } else {
+        say("Allow notifications in your browser settings to enable alerts.");
+      }
+    };
+  }
 }
 async function toWebp(
   bitmap: ImageBitmap | HTMLVideoElement,

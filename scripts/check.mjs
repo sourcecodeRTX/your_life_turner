@@ -383,8 +383,7 @@ try {
       .querySelector("#feedback")
       ?.textContent?.includes("1–2 business days"),
   );
-  assert(await p.locator("#fallback").isVisible());
-  assert((await p.getAttribute("#fallback", "href")).includes("Sample"));
+  assert(await p.locator("#fallback").isHidden());
   assert.equal(await p.inputValue("#name"), "");
   await p.unroute("**/api/enquiry");
   console.log("tabs FAQ validation fallback");

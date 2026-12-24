@@ -10,6 +10,10 @@ export type Env = {
   TURNSTILE_SECRET?: string;
   TURNSTILE_SITE_KEY?: string;
   RESEND_API_KEY?: string;
+  RESEND_FROM?: string;
+  TELEGRAM_BOT_TOKEN?: string;
+  TELEGRAM_CHAT_ID?: string;
+  ENQUIRY_WEBHOOK_URL?: string;
 };
 export function blobBase(token = "") {
   const id = token.match(/^vercel_blob_rw_([^_]+)_/)?.[1]?.toLowerCase();
