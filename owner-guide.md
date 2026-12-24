@@ -10,7 +10,7 @@ Open your domain followed by /admin. Enter your owner email, password and the cu
 2. Choose a JPG, PNG or WebP under **9:16 Thumbnail**. A vertical image fits best. The browser creates two WebP sizes and uses the title as alternative text.
 3. Under **Guide PDF**, upload a PDF up to 5 MB or paste an HTTPS link. Use **Replace** or **Remove** to change it. Readers open a hosted PDF in a new tab and can save it there. External sites control whether their links open or download. Without a PDF, the guide card offers a text copy.
 4. Write in **Post Content**. Your first paragraph supplies the card summary. Use the toolbar for headings, bold, italic, bullets and HTTPS links. Press Enter twice to leave a list. Select **Image** to upload at the cursor. Select an image and press Delete to remove it. Uploaded files are public even on drafts.
-5. Check **Feature on Landing Page (#guides)** for up to six posts. Uncheck and update another post first if all six spots are taken. Published selections appear newest first. If none are selected, the latest six appear.
+5. Check **Feature on Landing Page (#guides)** to show a guide in the landing page’s six featured slots. Published selections appear newest first; when a seventh guide is published as featured, the oldest featured guide automatically unfeatures and stays in the Blog by publish date. If none are selected, the latest six appear.
 6. Use **Preview** to check desktop and mobile layouts. Titled drafts autosave. Choose **Published** and click **Publish** to go live. Use **Update** for later changes or **Draft** and **Save draft** to take a post offline. The MCP tool `schedule_post` can schedule future releases.
 
 ## Share and measure

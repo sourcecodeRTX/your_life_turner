@@ -131,6 +131,20 @@ try {
     Date.parse("2099-02-28T05:30:00Z"),
   );
   await call("publish_post", { slug });
+  await call("create_or_update_post", {
+    slug,
+    featured_on_home: true,
+    status: "published",
+  });
+  const rotated = (await call("list_posts", { featured_only: true })).map(
+    (p) => p.id,
+  );
+  assert.equal(rotated.length, 6);
+  assert(!rotated.includes(previous.at(-1)));
+  assert.equal(
+    (await call("get_post", { id: previous.at(-1) })).featured_on_home,
+    false,
+  );
   await call("set_featured_guides", { posts: [slug] });
   const home = await (await fetch(origin)).text();
   assert.match(home, /href="https:\/\/example.org\/demo.pdf"/);

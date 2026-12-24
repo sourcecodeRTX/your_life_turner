@@ -539,15 +539,7 @@ function editor(original?: Post) {
     changed();
   };
   input("featured").onchange = () => {
-    const field = input("featured");
-    if (
-      field.checked &&
-      db.posts.filter((p) => p.id !== post.id && p.featured).length >= 6
-    ) {
-      field.checked = false;
-      return say("Unfeature another guide first. Only six can be featured.");
-    }
-    post.featured = Number(field.checked);
+    post.featured = Number(input("featured").checked);
     changed();
   };
   const previewError =

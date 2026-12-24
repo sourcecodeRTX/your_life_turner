@@ -93,11 +93,12 @@ export async function adminCheck(p) {
   await p.waitForFunction(() => document.querySelector("#title")?.value === "");
   const title = "Test guide " + Date.now(),
     slug = title.toLowerCase().replaceAll(" ", "-");
+  const allPosts = async () =>
+    (await (await p.request.get("/api/admin/state")).json()).posts;
   const state = async (key = slug) =>
-    (await (await p.request.get("/api/admin/state")).json()).posts.find(
-      (x) => x.slug === key,
-    );
+    (await allPosts()).find((x) => x.slug === key);
   const call = (path, data) => p.request.post("/api/admin/" + path, { data });
+  let displaced;
   try {
     // Storage is simulated only at the browser boundary. All post writes and previews use D1.
     const media = [];
@@ -151,8 +152,8 @@ export async function adminCheck(p) {
       "Published",
     ]);
     await p.locator("#featured").click();
-    assert(!(await p.isChecked("#featured")));
-    assert.match(await p.innerText("#notice"), /Only six/);
+    assert(await p.isChecked("#featured"));
+    assert.equal(await p.innerText("#notice"), "");
     await p.click(".ProseMirror");
     await p.click("#bold");
     await p.keyboard.type("Start");
@@ -182,7 +183,12 @@ export async function adminCheck(p) {
     const post = await state();
     await view("post-" + post.id, "#title");
     assert.equal(post.publish, null);
-    assert.equal(post.featured, 0);
+    assert.equal(post.featured, 1);
+    const before = (await allPosts()).filter(
+      (x) => x.publish && !x.trash && x.featured,
+    );
+    assert.equal(before.length, 6);
+    displaced = before.at(-1);
     assert.equal(post.translations.en.excerpt, "Start");
     assert.equal(
       post.translations.en.blocks.find((b) => b.type === "cover").alt,
@@ -238,6 +244,29 @@ export async function adminCheck(p) {
     await p.selectOption("#status", "Published");
     await p.click("#publish");
     await p.getByText("Saved · Published", { exact: true }).waitFor();
+    const after = (await allPosts()).filter(
+      (x) => x.publish && !x.trash && x.featured,
+    );
+    assert.equal(after.length, 6);
+    assert.equal(after[0].slug, slug);
+    assert(!after.some((x) => x.id === displaced.id));
+    await p.goto("/");
+    assert.equal(await p.locator("#guides article.guideCard").count(), 6);
+    assert.equal(
+      await p.locator("#guides article.guideCard h3").first().innerText(),
+      title + " revised",
+    );
+    assert(
+      !(
+        await p.locator("#guides article.guideCard h3").allInnerTexts()
+      ).includes(displaced.translations.en.title),
+    );
+    await p.goto("/blog");
+    const blogTitles = await p
+      .locator("#cards article.guideCard h3")
+      .allInnerTexts();
+    assert.equal(blogTitles[0], title + " revised");
+    assert(blogTitles.includes(displaced.translations.en.title));
     await p.goto("/blog/" + slug);
     assert.equal(await p.locator(".prose img").count(), 1);
     assert.match(await p.getAttribute(".download", "href"), /\.pdf$/);
@@ -301,6 +330,18 @@ export async function adminCheck(p) {
           (await call("post", { post, action: "delete", confirm: key })).ok(),
         );
       }
+    }
+    if (displaced) {
+      const restore = await state(displaced.slug);
+      if (restore && !restore.featured)
+        assert(
+          (
+            await call("post", {
+              post: { ...restore, featured: 1 },
+              action: "publish",
+            })
+          ).ok(),
+        );
     }
     await call("logout", {});
   }

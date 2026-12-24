@@ -91,16 +91,20 @@ export async function savePost(
         ? null
         : old?.publish || null;
   const id = p.id || Math.floor(Math.random() * 1e12) + 100;
-  if (
-    p.featured &&
-    !old?.featured &&
-    Number(
-      await stmt("SELECT count(*) AS n FROM posts WHERE featured=1").first("n"),
-    ) >= 6
-  )
-    return result(
-      { error: "Unfeature another guide first. Only six can be featured." },
-      409,
+  const live = publish !== null && publish <= now;
+  // Unfeature older live guides only once this post is actually published and live.
+  const trimFeatured = () =>
+    stmt(
+      `UPDATE posts SET featured=0
+       WHERE id!=?1 AND featured=1 AND trash IS NULL AND publish IS NOT NULL AND publish<=?2
+         AND id NOT IN (
+           SELECT id FROM posts
+           WHERE id!=?1 AND featured=1 AND trash IS NULL AND publish IS NOT NULL AND publish<=?2
+           ORDER BY publish DESC, id DESC
+           LIMIT 5
+         )`,
+      id,
+      now,
     );
   const postRow = () =>
     old
@@ -127,6 +131,7 @@ export async function savePost(
   for (let suffix = 2; ; suffix++) {
     try {
       await db.batch([
+        ...(p.featured && live ? [trimFeatured()] : []),
         postRow(),
         stmt(
           "INSERT OR REPLACE INTO translations VALUES(?,'en','Ready',?,?,?)",
@@ -146,11 +151,6 @@ export async function savePost(
         p.slug = base + "-" + suffix;
         continue;
       }
-      if (/Six featured guides maximum/.test(String(error)))
-        return result(
-          { error: "Unfeature another guide first. Only six can be featured." },
-          409,
-        );
       throw error;
     }
   }
