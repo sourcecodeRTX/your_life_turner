@@ -3724,6 +3724,15 @@ section#faq {
   gap: 8px;
   align-items: center;
 }
+#admin .enqDel {
+  color: #b91c1c;
+  border-color: #fca5a5;
+  background: #fff;
+}
+#admin .enqDel:hover {
+  background: #fef2f2;
+  border-color: #ef4444;
+}
 #admin .enqEmpty {
   padding: 28px 18px;
   text-align: center;

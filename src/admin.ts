@@ -917,6 +917,7 @@ function inbox() {
               <label class="enqNotes">Notes<textarea id="n${r.id}" rows="2" placeholder="Add follow-up notes…">${esc(r.notes)}</textarea></label>
               <div class="enqBtns">
                 ${replyAction(d.contact || "")}
+                <button type="button" class="btn light enqDel" id="del${r.id}">Delete</button>
                 ${btn("save" + r.id, "Save", false)}
               </div>
             </div>
@@ -942,10 +943,11 @@ function inbox() {
 
     rows.forEach((r) => {
       const saveBtn = $<HTMLButtonElement>("#save" + r.id, listEl);
+      const delBtn = $<HTMLButtonElement>("#del" + r.id, listEl);
       saveBtn.onclick = async () => {
         const nextStatus = $<HTMLSelectElement>("#s" + r.id, listEl).value;
         const nextNotes = $<HTMLTextAreaElement>("#n" + r.id, listEl).value;
-        saveBtn.disabled = true;
+        saveBtn.disabled = delBtn.disabled = true;
         try {
           await api("inbox", {
             id: r.id,
@@ -961,7 +963,30 @@ function inbox() {
           inbox();
           say("Enquiry saved.");
         } finally {
-          saveBtn.disabled = false;
+          saveBtn.disabled = delBtn.disabled = false;
+        }
+      };
+      delBtn.onclick = async () => {
+        const d = parseLead(r.data);
+        if (
+          !confirm(
+            `Delete enquiry from ${d.name || "#" + r.id}? This cannot be undone.`,
+          )
+        )
+          return;
+        saveBtn.disabled = delBtn.disabled = true;
+        try {
+          await api("inbox", { id: r.id, action: "delete" });
+          db.inbox = db.inbox.filter((x) => x.id !== r.id);
+          if (enqOpenId === r.id) enqOpenId = null;
+          knownUnread = db.inbox.filter(
+            (x) => (x.status || "New") === "New",
+          ).length;
+          syncEnquiryIndicators(knownUnread);
+          inbox();
+          say("Enquiry deleted.");
+        } finally {
+          saveBtn.disabled = delBtn.disabled = false;
         }
       };
     });

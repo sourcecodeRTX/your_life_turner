@@ -257,6 +257,20 @@ export async function updateLead(db: DB, input: unknown, source = "") {
   ]);
   return result({ ok: true });
 }
+export async function deleteLead(db: DB, input: unknown, source = "") {
+  const parsed = z.object({ id: z.number().int().positive() }).safeParse(input);
+  if (!parsed.success) return result({ error: "Invalid enquiry ID." }, 400);
+  const { id } = parsed.data;
+  if (
+    !(await db.prepare("SELECT id FROM enquiries WHERE id=?").bind(id).first())
+  )
+    return result({ error: "Unknown enquiry." }, 404);
+  await db.batch([
+    db.prepare("DELETE FROM enquiries WHERE id=?").bind(id),
+    audit(db, source + "delete_enquiry", String(id)),
+  ]);
+  return result({ ok: true });
+}
 const link = z
   .string()
   .trim()

@@ -11,6 +11,7 @@ import {
   saveSettings,
   storeMedia,
   updateLead,
+  deleteLead,
   blobDelete,
 } from "./management";
 import { digest, authenticateOwner } from "./auth";
@@ -358,7 +359,12 @@ api.post("/admin/preview", async (c) => {
   if (issue) return c.json({ error: issue }, 400);
   return c.html(article(post, [], await config(c.env.DB), "", true));
 });
-api.post("/admin/inbox", async (c) => updateLead(c.env.DB, await c.req.json()));
+api.post("/admin/inbox", async (c) => {
+  const d = await c.req.json<any>();
+  return d?.action === "delete"
+    ? deleteLead(c.env.DB, d)
+    : updateLead(c.env.DB, d);
+});
 api.post("/admin/settings", async (c) =>
   saveSettings(c.env.DB, await c.req.json()),
 );
