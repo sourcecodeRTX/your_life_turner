@@ -11,7 +11,6 @@ import { authorized, oauth } from "./oauth";
 import { posts, config, type Env } from "./db";
 import { guideAssets } from "./reading";
 import {
-  audit,
   leadSchema,
   leadStatus,
   savePost,
@@ -39,7 +38,23 @@ function findPost(list: Post[], key: Ref) {
     throw new InputError("Provide an existing post ID or slug.");
   return post;
 }
-function metadata(p: Post) {
+function homeIds(list: Post[]) {
+  const now = Date.now();
+  return new Set(
+    list
+      .filter(
+        (p) =>
+          !p.trash &&
+          p.publish !== null &&
+          p.publish <= now &&
+          p.translations.en.status === "Ready",
+      )
+      .sort((a, b) => b.publish! - a.publish! || b.id - a.id)
+      .slice(0, 6)
+      .map((p) => p.id),
+  );
+}
+function metadata(p: Post, featuredIds?: Set<number>) {
   const { pdf, thumbnail } = guideAssets(p);
   const { translations, ...post } = p;
   return {
@@ -56,7 +71,7 @@ function metadata(p: Post) {
     url: "/blog/" + p.slug,
     pdf_url: pdf?.url ?? null,
     thumbnail_url: thumbnail,
-    featured_on_home: !!p.featured,
+    featured_on_home: featuredIds ? featuredIds.has(p.id) : false,
   };
 }
 const block = z.strictObject({
@@ -100,7 +115,6 @@ const writeSchema = z.strictObject({
   level: z.string().max(80).optional(),
   excerpt: z.string().max(5000).optional(),
   status: z.enum(["draft", "published"]).optional(),
-  featured_on_home: z.boolean().optional(),
   blocks: z
     .array(block)
     .max(500)
@@ -143,7 +157,6 @@ async function writePost(env: Env, d: z.infer<typeof writeSchema>) {
   if (d.slug && !existing) p.slug = d.slug;
   if (d.category) p.category = d.category;
   if (d.level !== undefined) p.level = d.level;
-  if (d.featured_on_home !== undefined) p.featured = Number(d.featured_on_home);
   const t = p.translations.en;
   if (d.title !== undefined) t.title = d.title;
   if (d.excerpt !== undefined) t.excerpt = d.excerpt;
@@ -347,9 +360,11 @@ function createServer(env: Env, origin: string) {
       query: z.string().default(""),
       featured_only: z.boolean().default(false),
     }),
-    async (d) =>
-      (await posts(db, true))
-        .map(metadata)
+    async (d) => {
+      const list = await posts(db, true);
+      const featured = homeIds(list);
+      return list
+        .map((p) => metadata(p, featured))
         .filter(
           (p) =>
             (d.status === "all" || p.status === d.status) &&
@@ -358,16 +373,18 @@ function createServer(env: Env, origin: string) {
               .join(" ")
               .toLowerCase()
               .includes(d.query.toLowerCase()),
-        ),
+        );
+    },
   );
   tool(
     "get_post",
     "Read post metadata and content blocks by ID or slug.",
     z.strictObject(ref),
     async (d) => {
-      const p = findPost(await posts(db, true), d);
+      const list = await posts(db, true);
+      const p = findPost(list, d);
       return {
-        ...metadata(p),
+        ...metadata(p, homeIds(list)),
         blocks: p.translations.en.blocks,
         prompt: p.translations.en.blocks
           .filter((b) => b.type === "prompt")
@@ -430,41 +447,6 @@ function createServer(env: Env, origin: string) {
         d.confirm_slug,
         "mcp:",
       ),
-  );
-  tool(
-    "set_featured_guides",
-    "Replace the landing selection with up to six IDs or slugs. Empty restores latest posts.",
-    z.strictObject({ posts: z.array(z.union([id, slug])).max(6) }),
-    async (d) => {
-      const list = await posts(db, true);
-      const selection = d.posts.map((x) =>
-        findPost(list, typeof x === "number" ? { id: x } : { slug: x }),
-      );
-      if (
-        selection.some((p) => p.trash) ||
-        new Set(selection.map((p) => p.id)).size !== selection.length
-      )
-        throw new InputError("Select different non-trashed posts.");
-      const now = Date.now();
-      await db.batch([
-        db
-          .prepare("UPDATE posts SET featured=0,updated=? WHERE featured=1")
-          .bind(now),
-        ...selection.map((p) =>
-          db
-            .prepare(
-              "UPDATE posts SET featured=1,updated=? WHERE id=? AND trash IS NULL",
-            )
-            .bind(now, p.id),
-        ),
-        audit(
-          db,
-          "mcp:set_featured_guides",
-          selection.map((p) => p.slug).join(","),
-        ),
-      ]);
-      return { featured: selection.map((p) => p.slug) };
-    },
   );
   tool(
     "list_media",

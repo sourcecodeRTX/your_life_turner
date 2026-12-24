@@ -91,21 +91,6 @@ export async function savePost(
         ? null
         : old?.publish || null;
   const id = p.id || Math.floor(Math.random() * 1e12) + 100;
-  const live = publish !== null && publish <= now;
-  // Unfeature older live guides only once this post is actually published and live.
-  const trimFeatured = () =>
-    stmt(
-      `UPDATE posts SET featured=0
-       WHERE id!=?1 AND featured=1 AND trash IS NULL AND publish IS NOT NULL AND publish<=?2
-         AND id NOT IN (
-           SELECT id FROM posts
-           WHERE id!=?1 AND featured=1 AND trash IS NULL AND publish IS NOT NULL AND publish<=?2
-           ORDER BY publish DESC, id DESC
-           LIMIT 5
-         )`,
-      id,
-      now,
-    );
   const postRow = () =>
     old
       ? stmt(
@@ -131,7 +116,6 @@ export async function savePost(
   for (let suffix = 2; ; suffix++) {
     try {
       await db.batch([
-        ...(p.featured && live ? [trimFeatured()] : []),
         postRow(),
         stmt(
           "INSERT OR REPLACE INTO translations VALUES(?,'en','Ready',?,?,?)",

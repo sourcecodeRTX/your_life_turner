@@ -75,7 +75,7 @@ const init = await rpc("initialize", {
 });
 assert(init.capabilities.tools);
 const tools = (await rpc("tools/list")).tools.map((t) => t.name);
-assert.equal(new Set(tools).size, 17);
+assert.equal(new Set(tools).size, 16);
 for (const name of [
   "get_post",
   "upload_media",
@@ -115,7 +115,6 @@ try {
   );
   await call("create_or_update_post", { slug, lang: "hi" }, true);
   assert.equal(previous.length, 6);
-  await call("set_featured_guides", { posts: [...previous, slug] }, true);
   await call(
     "create_or_update_post",
     {
@@ -131,24 +130,22 @@ try {
     Date.parse("2099-02-28T05:30:00Z"),
   );
   await call("publish_post", { slug });
-  await call("create_or_update_post", {
-    slug,
-    featured_on_home: true,
-    status: "published",
-  });
   const rotated = (await call("list_posts", { featured_only: true })).map(
     (p) => p.id,
   );
   assert.equal(rotated.length, 6);
+  assert.equal(
+    (await call("list_posts", { featured_only: true }))[0].slug,
+    slug,
+  );
   assert(!rotated.includes(previous.at(-1)));
   assert.equal(
     (await call("get_post", { id: previous.at(-1) })).featured_on_home,
     false,
   );
-  await call("set_featured_guides", { posts: [slug] });
   const home = await (await fetch(origin)).text();
   assert.match(home, /href="https:\/\/example.org\/demo.pdf"/);
-  assert.equal((home.match(/class="card guideCard"/g) || []).length, 1);
+  assert.equal((home.match(/class="card guideCard"/g) || []).length, 6);
   const html = await (await fetch(origin + "/blog/" + slug)).text();
   assert(
     html.includes("1. Step A") &&
@@ -156,6 +153,14 @@ try {
       !html.includes("<b>Test</b>"),
   );
   await call("unpublish_post", { slug });
+  assert.deepEqual(
+    (await call("list_posts", { featured_only: true })).map((p) => p.id),
+    previous,
+  );
+  assert.equal(
+    (await call("get_post", { id: previous.at(-1) })).featured_on_home,
+    true,
+  );
   await call("trash_post", { slug });
   await call("delete_post", { slug, confirm_slug: "wrong" }, true);
   await call("restore_post", { slug });
@@ -165,10 +170,9 @@ try {
     await call("trash_post", { slug });
     await call("delete_post", { slug, confirm_slug: slug });
   }
-  await call("set_featured_guides", { posts: previous });
 }
 console.log(
-  "MCP authentication, initialization, 17 tools, D1 lifecycle, analytics, validation and escaping",
+  "MCP authentication, initialization, 16 tools, D1 lifecycle, analytics, validation and escaping",
 );
 if (!OWNER_TOTP || !OWNER_PASSWORD || !OWNER_EMAIL) process.exit(0);
 const endpoints = await (

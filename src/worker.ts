@@ -132,7 +132,6 @@ app.get("*", async (c) => {
     body,
     script = "base";
   if (path === "/") {
-    const featured = list.filter((p) => p.featured);
     if (!s.featuredReel) {
       const exists = async (file: string) => {
         const response = await c.env.ASSETS.fetch(new URL(file, url), {
@@ -154,7 +153,7 @@ app.get("*", async (c) => {
       s,
       origin,
       c.env.TURNSTILE_SITE_KEY || "",
-      previews(featured.length ? featured : list, 6),
+      previews(list, 6),
       list.map((p) => p.slug),
     );
     script = "home";

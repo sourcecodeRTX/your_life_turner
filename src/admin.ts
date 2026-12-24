@@ -285,6 +285,14 @@ function posts() {
               : (b.publish || b.updated) - (a.publish || a.updated) ||
                 b.id - a.id,
     );
+    const now = Date.now();
+    const guideRank = new Map(
+      db.posts
+        .filter((p) => !p.trash && p.publish && p.publish <= now)
+        .sort((a, b) => b.publish! - a.publish! || b.id - a.id)
+        .slice(0, 6)
+        .map((p, k) => [p.id, k + 1]),
+    );
     $("#bulk").hidden = true;
     $("#rows").innerHTML =
       filtered
@@ -293,7 +301,7 @@ function posts() {
       <input type="checkbox" aria-label="Select ${esc(p.slug)}" value="${p.id}">
       <div>${p.trash ? esc(p.translations.en.title) : `<button id="e${p.id}">${esc(p.translations.en.title) || "Untitled"}</button>`}
       <small>${esc(p.category)} · ${date(p.publish || p.updated)} IST</small></div>
-      <span class="postStatus">${status(p)}${p.featured ? " · Featured" : ""}</span>
+      <span class="postStatus">${status(p)}${guideRank.has(p.id) ? " · Guide #" + guideRank.get(p.id) : !p.trash && p.publish && p.publish <= now ? " · Blog" : ""}</span>
       ${p.trash ? btn("r" + p.id, "Restore") + btn("d" + p.id, "Delete forever") : btn("t" + p.id, "Share & stats")}
       </div>`,
         )
@@ -399,7 +407,6 @@ function editor(original?: Post) {
       <select aria-label="Status" id="status">${options(scheduled ? ["Draft", "Published", "Scheduled"] : ["Draft", "Published"], status(post))}</select>
       ${btn("previewPost", "Preview")}${btn("publish", "Save", false)}
     </div>
-    <label class="feature"><input type="checkbox" id="featured" ${post.featured ? "checked" : ""}>Feature on Landing Page (#guides)</label>
     <textarea rows="1" id="title" aria-label="Title" placeholder="Post title">${esc(t.title)}</textarea>
     <div class="attachments">
       <div><strong>9:16 Thumbnail</strong>
@@ -536,10 +543,6 @@ function editor(original?: Post) {
   };
   input("category").onchange = () => {
     post.category = input("category").value;
-    changed();
-  };
-  input("featured").onchange = () => {
-    post.featured = Number(input("featured").checked);
     changed();
   };
   const previewError =

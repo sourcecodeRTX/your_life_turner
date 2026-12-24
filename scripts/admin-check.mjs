@@ -82,7 +82,7 @@ export async function adminCheck(p) {
     await p.locator(".thumbPreview").getAttribute("src"),
     "/art2/6149755400048284827.jpg",
   );
-  assert(await p.isChecked("#featured"));
+  assert.equal(await p.locator("#featured").count(), 0);
   await p.click("#previewPost");
   await p.frameLocator("iframe").locator(".prompt").first().waitFor();
   await p.click("#close");
@@ -139,7 +139,9 @@ export async function adminCheck(p) {
     await p.fill("#title", title);
     assert.equal(
       await p
-        .locator("#slug,#level,#excerpt,#locale,#helpers,#extra,#pick")
+        .locator(
+          "#slug,#level,#excerpt,#locale,#helpers,#extra,#pick,#featured",
+        )
         .count(),
       0,
     );
@@ -151,9 +153,6 @@ export async function adminCheck(p) {
       "Draft",
       "Published",
     ]);
-    await p.locator("#featured").click();
-    assert(await p.isChecked("#featured"));
-    assert.equal(await p.innerText("#notice"), "");
     await p.click(".ProseMirror");
     await p.click("#bold");
     await p.keyboard.type("Start");
@@ -183,9 +182,8 @@ export async function adminCheck(p) {
     const post = await state();
     await view("post-" + post.id, "#title");
     assert.equal(post.publish, null);
-    assert.equal(post.featured, 1);
     const before = (await allPosts()).filter(
-      (x) => x.publish && !x.trash && x.featured,
+      (x) => x.publish && !x.trash && x.publish <= Date.now(),
     );
     assert.equal(before.length, 6);
     displaced = before.at(-1);
@@ -245,11 +243,10 @@ export async function adminCheck(p) {
     await p.click("#publish");
     await p.getByText("Saved · Published", { exact: true }).waitFor();
     const after = (await allPosts()).filter(
-      (x) => x.publish && !x.trash && x.featured,
+      (x) => x.publish && !x.trash && x.publish <= Date.now(),
     );
-    assert.equal(after.length, 6);
+    assert.equal(after.length, 7);
     assert.equal(after[0].slug, slug);
-    assert(!after.some((x) => x.id === displaced.id));
     await p.goto("/");
     assert.equal(await p.locator("#guides article.guideCard").count(), 6);
     assert.equal(
@@ -266,7 +263,7 @@ export async function adminCheck(p) {
       .locator("#cards article.guideCard h3")
       .allInnerTexts();
     assert.equal(blogTitles[0], title + " revised");
-    assert(blogTitles.includes(displaced.translations.en.title));
+    assert.equal(blogTitles.at(-1), displaced.translations.en.title);
     await p.goto("/blog/" + slug);
     assert.equal(await p.locator(".prose img").count(), 1);
     assert.match(await p.getAttribute(".download", "href"), /\.pdf$/);
@@ -300,7 +297,16 @@ export async function adminCheck(p) {
     }
     await p.click("#publish");
     await p.getByText("Saved · Published", { exact: true }).waitFor();
-    await p.goBack();
+    await p.selectOption("#status", "Draft");
+    await p.click("#publish");
+    await p.getByText("Saved · Draft", { exact: true }).waitFor();
+    await p.goto("/");
+    assert.equal(await p.locator("#guides article.guideCard").count(), 6);
+    assert.equal(
+      await p.locator("#guides article.guideCard h3").last().innerText(),
+      displaced.translations.en.title,
+    );
+    await p.goto("/admin#posts");
     await view("posts", "#rows");
     await nav("Enquiries");
     await view("enquiries", "#view");
@@ -330,18 +336,6 @@ export async function adminCheck(p) {
           (await call("post", { post, action: "delete", confirm: key })).ok(),
         );
       }
-    }
-    if (displaced) {
-      const restore = await state(displaced.slug);
-      if (restore && !restore.featured)
-        assert(
-          (
-            await call("post", {
-              post: { ...restore, featured: 1 },
-              action: "publish",
-            })
-          ).ok(),
-        );
     }
     await call("logout", {});
   }

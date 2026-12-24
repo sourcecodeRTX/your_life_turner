@@ -23,17 +23,16 @@ export async function config(db: D1Database) {
   return { ...site, ...(s ? JSON.parse(s) : {}) } as typeof site;
 }
 export async function posts(db: D1Database, admin = false) {
-  const now = Date.now();
   const { results } = await db
     .prepare(
       `SELECT p.*,t.title,t.status,t.excerpt,t.blocks FROM posts p JOIN translations t ON p.id=t.post AND t.lang='en' ${admin ? "" : "WHERE p.trash IS NULL AND p.publish <= ?1 AND t.status='Ready'"} ORDER BY ${admin ? "coalesce(p.publish, p.updated)" : "p.publish"} DESC, p.id DESC`,
     )
-    .bind(...(admin ? [] : [now]))
+    .bind(...(admin ? [] : [Date.now()]))
     .all<
       Omit<Post, "translations"> &
         Omit<Translation, "blocks"> & { blocks: string }
     >();
-  const list = results.map(({ title, excerpt, status, blocks, ...post }) => ({
+  return results.map(({ title, excerpt, status, blocks, ...post }) => ({
     ...post,
     translations: {
       en: {
@@ -44,23 +43,4 @@ export async function posts(db: D1Database, admin = false) {
       },
     },
   }));
-  // Reconcile if a scheduled featured post has crossed its publish time.
-  const liveFeatured = list.filter(
-    (p) =>
-      p.featured &&
-      !p.trash &&
-      p.publish !== null &&
-      p.publish <= now &&
-      p.translations.en.status === "Ready",
-  );
-  if (liveFeatured.length > 6) {
-    const drop = liveFeatured.slice(6);
-    for (const p of drop) p.featured = 0;
-    await db.batch(
-      drop.map((p) =>
-        db.prepare("UPDATE posts SET featured=0 WHERE id=?").bind(p.id),
-      ),
-    );
-  }
-  return list;
 }
