@@ -374,6 +374,19 @@ try {
   await p.click("[type=submit]");
   await p.waitForSelector("#fallback");
   assert((await p.getAttribute("#fallback", "href")).includes("Sample"));
+  await p.route("**/api/enquiry", (r) =>
+    r.fulfill({ json: { saved: true, emailed: false } }),
+  );
+  await p.click("[type=submit]");
+  await p.waitForFunction(() =>
+    document
+      .querySelector("#feedback")
+      ?.textContent?.includes("1–2 business days"),
+  );
+  assert(await p.locator("#fallback").isVisible());
+  assert((await p.getAttribute("#fallback", "href")).includes("Sample"));
+  assert.equal(await p.inputValue("#name"), "");
+  await p.unroute("**/api/enquiry");
   console.log("tabs FAQ validation fallback");
   await p.goto("/blog");
   await p.fill("#search", "WhatsApp");

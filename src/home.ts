@@ -334,6 +334,22 @@ const form = $<HTMLFormElement>("form"),
   feedback = $("#feedback"),
   fallback = $<HTMLAnchorElement>("#fallback"),
   send = $<HTMLButtonElement>("[type=submit]");
+function showWhatsApp(data: Record<string, any>) {
+  fallback.hidden = false;
+  const u = new URL(fallback.href);
+  u.searchParams.set(
+    "text",
+    Object.entries(data)
+      .filter(
+        ([k, v]) =>
+          (Array.isArray(v) ? v.length : v) &&
+          !["cf-turnstile-response", "source"].includes(k),
+      )
+      .map(([k, v]) => k + ": " + (Array.isArray(v) ? v.join(", ") : v))
+      .join("\n"),
+  );
+  fallback.href = u.href;
+}
 form.onsubmit = async (e) => {
   e.preventDefault();
   const fd = new FormData(form),
@@ -367,26 +383,15 @@ form.onsubmit = async (e) => {
     const res = await response.json();
     if (!response.ok || !res.saved)
       throw Error(res.error || "Unable to save your enquiry.");
-    feedback.textContent = res.emailed
-      ? "Your enquiry was saved and sent."
-      : "Your enquiry was saved. Email delivery is unavailable.";
+    feedback.textContent =
+      "Your details have been saved. We will contact you within 1–2 business days.";
+    showWhatsApp(data);
     form.reset();
   } catch (err) {
     feedback.textContent = (err as Error).message.startsWith("Please")
       ? (err as Error).message
       : "We couldn’t confirm a save. Please send your enquiry on WhatsApp.";
-    fallback.hidden = false;
-    const u = new URL(fallback.href);
-    u.searchParams.set(
-      "text",
-      Object.entries(data)
-        .filter(
-          ([k, v]) => v && !["cf-turnstile-response", "source"].includes(k),
-        )
-        .map(([k, v]) => k + ": " + v)
-        .join("\n"),
-    );
-    fallback.href = u.href;
+    showWhatsApp(data);
   } finally {
     send.disabled = false;
     (window as any).turnstile?.reset();
