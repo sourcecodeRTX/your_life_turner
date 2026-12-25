@@ -7,8 +7,6 @@ export type Env = {
   BLOB_READ_WRITE_TOKEN?: string;
   SESSION_SECRET?: string;
   MCP_API_TOKEN?: string;
-  TURNSTILE_SECRET?: string;
-  TURNSTILE_SITE_KEY?: string;
   RESEND_API_KEY?: string;
   RESEND_FROM?: string;
   GA_MEASUREMENT_ID?: string;

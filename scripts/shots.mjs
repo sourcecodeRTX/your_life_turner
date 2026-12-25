@@ -1,4 +1,3 @@
-import { mockTurnstile } from "./turnstile-fixture.mjs";
 import { chromium } from "playwright-core";
 import { mkdirSync } from "node:fs";
 const errors = [];
@@ -20,7 +19,6 @@ for (let [width, height] of [
     viewport: { width, height },
     reducedMotion: "reduce",
   });
-  await mockTurnstile(p);
   // Keep layout sweeps independent of analytics traffic. check.mjs loads GTM.
   await p.route("https://www.googletagmanager.com/gtm.js?*", (route) =>
     route.fulfill({ contentType: "application/javascript", body: "" }),

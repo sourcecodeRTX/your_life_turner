@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright-core";
-import { mockTurnstile } from "./turnstile-fixture.mjs";
 
 const manifest = JSON.parse(readFileSync("dist/.vite/manifest.json", "utf8"));
 const browser = await chromium.launch({
@@ -73,7 +72,6 @@ try {
     page.on("console", (m) => {
       if (m.type() === "error") errors.push(m.text());
     });
-    await mockTurnstile(page);
     if (width === 1440) await checkAssets(page.request);
     await page.goto("/");
     await page.evaluate(() => document.fonts.ready);

@@ -18,5 +18,4 @@
     "enabled": true,
     "traces": { "enabled": true },
   },
-  "vars": { "TURNSTILE_SITE_KEY": "0x4AAAAAAG_RuqhI_QVXMghE" },
 }

@@ -1,4 +1,3 @@
-import { mockTurnstile } from "./turnstile-fixture.mjs";
 import { checkLinks } from "./links.mjs";
 import { adminCheck } from "./admin-check.mjs";
 import { chromium } from "playwright-core";
@@ -20,7 +19,6 @@ const page = async (options) => {
   p.on("response", (r) => {
     if (r.status() >= 400) errors.push(r.status() + " " + r.url());
   });
-  await mockTurnstile(p);
   p.on("pageerror", (e) => errors.push(e.message));
   await p.goto("/");
   await p.evaluate(() => document.fonts.ready);
@@ -373,20 +371,14 @@ try {
   await p.fill("#replyTo", "test@example.invalid");
   await p.selectOption("#type", "Restaurant");
   await p.check("#need");
-  await p.evaluate(() => window.failVerification());
-  assert.match(await p.innerText("#feedback"), /verify.*WhatsApp/);
+  await p.route("**/api/enquiry", (r) =>
+    r.fulfill({ status: 503, json: { error: "Temporary failure" } }),
+  );
   await p.click("[type=submit]");
   await p.waitForSelector("#fallback");
   assert((await p.getAttribute("#fallback", "href")).includes("Sample"));
   await p.fill("#business", "Edited");
   assert.match(await p.getAttribute("#fallback", "href"), /Edited/);
-  await p.evaluate(() => window.verify());
-  assert(await p.isHidden("#fallback"));
-  await p.route("**/api/enquiry", (r) =>
-    r.fulfill({ json: { saved: false, code: "verification" } }),
-  );
-  await p.click("[type=submit]");
-  await p.waitForSelector("#fallback");
   await p.unroute("**/api/enquiry");
   await p.route("**/api/enquiry", (r) =>
     r.fulfill({ json: { saved: true, emailed: false } }),

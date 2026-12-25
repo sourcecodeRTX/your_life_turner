@@ -205,7 +205,7 @@ try {
   });
   const config = await call("get_site_settings", {});
   assert.equal(config.featuredReelPoster, "/media/" + keys(reel.id)[1]);
-  const page = String(landing(config, "https://example.invalid", "", "", []));
+  const page = String(landing(config, "https://example.invalid", "", []));
   assert.equal((page.match(/<video/g) || []).length, 1);
   assert(
     page.includes('data-src="/media/' + reel.id + '"') &&

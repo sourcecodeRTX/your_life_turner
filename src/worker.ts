@@ -216,7 +216,6 @@ app.get("*", async (c) => {
     body = landing(
       s,
       origin,
-      c.env.TURNSTILE_SITE_KEY || "",
       previews(list, 6),
       list.map((p) => p.slug),
     );
@@ -230,11 +229,11 @@ app.get("*", async (c) => {
     title = "Contact Us — Website & Automation Enquiry";
     description =
       "Enquire about custom websites, WhatsApp booking automation, n8n workflows, or AI assistants for your business. Reply within 1–2 business days.";
-    body = contactPage(s, enquiryForm(s, c.env.TURNSTILE_SITE_KEY || ""));
+    body = contactPage(s, enquiryForm(s));
   } else if (path === "/privacy-policy") {
     title = "Privacy Policy";
     description =
-      "Read how Your Life Turner collects, protects, and uses enquiry data, Turnstile verification, and optional analytics consent.";
+      "Read how Your Life Turner collects, protects, and uses enquiry data and optional analytics consent.";
     body = privacyPage(s);
   } else if (path === "/terms-and-conditions") {
     title = "Terms & Conditions";
@@ -365,13 +364,13 @@ app.get("*", async (c) => {
     "Content-Security-Policy",
     [
       "default-src 'self'",
-      `script-src 'self' 'nonce-${cspNonce}' https://challenges.cloudflare.com https://static.cloudflareinsights.com https://www.googletagmanager.com https://tagmanager.google.com`,
+      `script-src 'self' 'nonce-${cspNonce}' https://static.cloudflareinsights.com https://www.googletagmanager.com https://tagmanager.google.com`,
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: https:",
       "media-src 'self' https:",
       "font-src 'self' data:",
-      "connect-src 'self' https://challenges.cloudflare.com https://cloudflareinsights.com https://www.googletagmanager.com https://www.google-analytics.com https://*.google-analytics.com https://analytics.google.com https://*.analytics.google.com https://stats.g.doubleclick.net",
-      "frame-src https://challenges.cloudflare.com https://www.googletagmanager.com https://tagmanager.google.com",
+      "connect-src 'self' https://cloudflareinsights.com https://www.googletagmanager.com https://www.google-analytics.com https://*.google-analytics.com https://analytics.google.com https://*.analytics.google.com https://stats.g.doubleclick.net",
+      "frame-src https://www.googletagmanager.com https://tagmanager.google.com",
       "frame-ancestors 'none'",
       "base-uri 'self'",
       "form-action 'self'",

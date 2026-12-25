@@ -447,7 +447,6 @@ export const questions = [
 export function landing(
   s: Site,
   url: string,
-  key: string,
   guides: unknown,
   slugs: string[],
 ) {
@@ -642,12 +641,12 @@ export function landing(
             height="500"
           />
         </div>
-        ${enquiryForm(s, key)}
+        ${enquiryForm(s)}
       </div>
     </section>`;
 }
 
-export function enquiryForm(s: Site, key: string) {
+export function enquiryForm(s: Site) {
   return html`<form
     class="card pad"
     method="post"
@@ -710,14 +709,6 @@ export function enquiryForm(s: Site, key: string) {
           }<span class="error" id="err${name}"></span>
         </div>`,
     )}
-    ${
-      key
-        ? html`<div
-            data-sitekey="${key}"
-            data-lazy-turnstile="1"
-          ></div>`
-        : ""
-    }
     <button class="btn" type="submit">Send enquiry ${i("Send", 17)}</button>
     <p id="feedback" role="status"></p>
     <a hidden id="fallback" class="btn" href="${wa(s)}">Send on WhatsApp</a>

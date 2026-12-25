@@ -121,9 +121,6 @@ api.post("/enquiry", async (c) => {
   // Silent honeypot drop for automated spam bots
   if (typeof d?.website === "string" && d.website.trim())
     return c.json({ saved: true, emailed: false, visitorEmailed: false });
-  const unavailable = { saved: false, code: "verification", error: "Verification unavailable" };
-  if (!env.TURNSTILE_SECRET || !env.TURNSTILE_SITE_KEY)
-    return c.json(unavailable);
   const ipAddr = c.req.header("cf-connecting-ip") || "local";
   if (env.SESSION_SECRET && env.SESSION_SECRET.length >= 32) {
     const ipKey = await digest(env.SESSION_SECRET, "enq:" + ipAddr);
@@ -171,32 +168,6 @@ api.post("/enquiry", async (c) => {
     return c.json({ error: "Please check the required fields." }, 400);
   if (!data.email) delete data.email;
   data.need = d.need.join(", ");
-  const token = d["cf-turnstile-response"];
-  if (typeof token !== "string" || !token || token.length > 2048)
-    return c.json({ saved: false, code: "verification", error: "Please complete verification." }, 400);
-  const body = new URLSearchParams({
-    secret: env.TURNSTILE_SECRET,
-    response: token,
-  });
-  if (ipAddr !== "local") body.set("remoteip", ipAddr);
-  let verified = false;
-  try {
-    const check = await fetch(
-      "https://challenges.cloudflare.com/turnstile/v0/siteverify",
-      {
-        method: "POST",
-        body,
-        signal: AbortSignal.timeout(10000),
-      },
-    );
-    if (!check.ok)
-      return c.json(unavailable, 503);
-    verified = !!((await check.json()) as any).success;
-  } catch {
-    return c.json(unavailable, 503);
-  }
-  if (!verified)
-    return c.json({ saved: false, code: "verification", error: "Please complete verification again." }, 400);
   const { source, ...rest } = data;
   const created = Date.now();
   await env.DB.prepare(
@@ -490,15 +461,11 @@ api.get("/admin/state", async (c) => {
     DB,
     BLOB_READ_WRITE_TOKEN,
     RESEND_API_KEY,
-    TURNSTILE_SECRET,
-    TURNSTILE_SITE_KEY,
   } = c.env;
   const s = await config(DB);
   const missing = Object.entries({
     BLOB_READ_WRITE_TOKEN,
     RESEND_API_KEY,
-    TURNSTILE_SECRET,
-    TURNSTILE_SITE_KEY,
     "Professional email": s.email,
     Domain: s.domain,
   })

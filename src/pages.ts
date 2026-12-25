@@ -363,12 +363,11 @@ export function privacyPage(s: Site) {
         <h2>4. Analytics, Security &amp; Third-Party Infrastructure</h2>
         <ul>
           <li>
-            <strong>Cloudflare (Hosting, D1 &amp; Turnstile):</strong> Our site
-            runs on Cloudflare Workers and stores submitted enquiries in
-            Cloudflare D1. Cloudflare Turnstile checks form submissions to stop
-            automated spam bots, and Cloudflare Web Analytics may collect
-            privacy-friendly aggregate traffic counts without tracking
-            individuals across sites.
+            <strong>Cloudflare (Hosting &amp; D1):</strong> Our site runs on
+            Cloudflare Workers and stores submitted enquiries in Cloudflare D1,
+            with rate limiting and honeypot checks to prevent automated spam.
+            Cloudflare Web Analytics may collect privacy-friendly aggregate
+            traffic counts without tracking individuals across sites.
           </li>
           <li>
             <strong>Google Analytics (Consent-Based):</strong> When enabled in
