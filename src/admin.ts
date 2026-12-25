@@ -876,7 +876,8 @@ function inbox() {
         const statusVal = r.status || "New";
         const isOpen = enqOpenId === r.id;
         const tiles = [
-          ["Phone / Email", d.contact || "—"],
+          ["Phone / Contact", d.contact || "—"],
+          ...(d.email ? [["Email", d.email]] : []),
           ["Business", d.business || "—"],
           ["Business Type", d.type || "—"],
           ["Interested In", d.need || "—"],
@@ -916,7 +917,7 @@ function inbox() {
               <label>Status<select id="s${r.id}">${options([...leadStatuses], statusVal)}</select></label>
               <label class="enqNotes">Notes<textarea id="n${r.id}" rows="2" placeholder="Add follow-up notes…">${esc(r.notes)}</textarea></label>
               <div class="enqBtns">
-                ${replyAction(d.contact || "")}
+                ${replyAction(d.email || d.contact || "")}
                 <button type="button" class="btn light enqDel" id="del${r.id}">Delete</button>
                 ${btn("save" + r.id, "Save", false)}
               </div>

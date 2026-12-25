@@ -11,6 +11,7 @@ export type Env = {
   TURNSTILE_SITE_KEY?: string;
   RESEND_API_KEY?: string;
   RESEND_FROM?: string;
+  GA_MEASUREMENT_ID?: string;
   TELEGRAM_BOT_TOKEN?: string;
   TELEGRAM_CHAT_ID?: string;
   ENQUIRY_WEBHOOK_URL?: string;

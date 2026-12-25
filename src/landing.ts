@@ -1,5 +1,5 @@
 import { html } from "hono/html";
-import { i, tag, talk, faq, type Icon } from "./common";
+import { i, instagramIcon, youtubeIcon, tag, talk, faq, type Icon } from "./common";
 import { turns, workflows, needs, types } from "./data";
 import { wa, phone, type Site } from "../site.config";
 import QR from "qrcode";
@@ -151,7 +151,7 @@ const hero = (s: Site, actions: unknown, slugs: string[]) =>
           guides.
         </p>
         ${actions}
-        ${s.instagram ? html`<a class="creator" href="${s.instagram}" target="_blank" rel="noopener">${instagram} <strong>@${s.instagram.split("/").filter(Boolean).pop()}</strong> ${i("ArrowUpRight", 18)}</a>` : ""}
+        ${s.instagram ? html`<a class="creator" href="${s.instagram}" target="_blank" rel="noopener">${instagramIcon} <strong>@${s.instagram.split("/").filter(Boolean).pop()}</strong> ${i("ArrowUpRight", 18)}</a>` : ""}
       </div>
       <div class="stage">
         <div class="sunburst"></div>
@@ -222,19 +222,6 @@ const hero = (s: Site, actions: unknown, slugs: string[]) =>
       <button id="dismiss" aria-label="Close demo">${i("X")}</button>${demo}
     </dialog>
   </section>`;
-const instagram = html`<svg
-  viewBox="0 0 24 24"
-  width="21"
-  height="21"
-  fill="none"
-  stroke="currentColor"
-  stroke-width="2.2"
-  aria-hidden="true"
->
-  <rect x="2.5" y="2.5" width="19" height="19" rx="5" />
-  <circle cx="12" cy="12" r="4.5" />
-  <circle cx="18" cy="6.5" r="1.2" fill="currentColor" stroke="none" />
-</svg>`;
 function compare(url: string) {
   const qr = QR.create(url + "/menu", { errorCorrectionLevel: "M" }).modules;
   const code = html`<svg
@@ -415,7 +402,7 @@ const deliverables = [
   ["D1 or Sheets backend", "Custom reports", "Invoicing"],
   ["Business profile", "Domain & email", "Ongoing support"],
 ];
-const questions = [
+export const questions = [
   [
     "Do I need coding skills?",
     "Start with a saved reply or a form. The guides explain each step, and I can handle custom code when you need it.",
@@ -623,7 +610,7 @@ export function landing(
                 />`
           }
           <figcaption>
-            ${instagram}
+            ${instagramIcon}
             ${s.featuredReel ? s.featuredReelCaption || "@your_life_turner · Real automation output" : "@your_life_turner · Inside the studio"}
           </figcaption>
         </figure>
@@ -638,90 +625,98 @@ export function landing(
           ${talk(s)}
           <p>${phone(s)}</p>
           <div class="reach">
-            ${s.email ? html`<a href="mailto:${s.email}">${i("Mail")}${s.email}</a>` : ""}${s.instagram ? html`<a href="${s.instagram}">${instagram} Instagram ${i("ArrowUpRight", 17)}</a>` : ""}
+            ${s.email ? html`<a href="mailto:${s.email}">${i("Mail")}${s.email}</a>` : ""}${s.instagram ? html`<a href="${s.instagram}" target="_blank" rel="noopener">${instagramIcon} Instagram ${i("ArrowUpRight", 17)}</a>` : ""}${s.youtube ? html`<a href="${s.youtube}" target="_blank" rel="noopener">${youtubeIcon} YouTube ${i("ArrowUpRight", 17)}</a>` : ""}
           </div>
           <img
             class="contactArt"
-            alt=""
+            alt="Illustration of a phone connecting messages to an automated workflow"
             loading="lazy"
+            decoding="async"
             src="/art/connect.webp"
             width="760"
             height="500"
           />
         </div>
-        <form class="card pad" method="post" action="/api/enquiry" novalidate>
-          <h3>Send an enquiry</h3>
-          ${[
-            ["name", "Name"],
-            ["contact", "Phone or email"],
-            ["business", "Business name"],
-            ["type", "Business type"],
-            ["need", "What you need"],
-            ["budget", "Budget (optional)"],
-            ["timeline", "Timeline (optional)"],
-            ["message", "Message (optional)"],
-          ].map(
-            ([name, label], k) =>
-              html`<div class="field">
-                <label for="${name === "contact" ? "replyTo" : name}"
-                  >${label}</label
-                >${
-                  k === 3
-                    ? html`<select
-                        id="type"
-                        name="type"
-                        required
-                        aria-describedby="errtype"
-                      >
-                        <option value="">Select a business</option>
-                        ${types.map((t) => html`<option>${t}</option>`)}
-                      </select>`
-                    : k === 4
-                      ? html`<div
-                          class="checks"
-                          role="group"
-                          aria-label="What you need"
-                        >
-                          ${needs.map((v, j) => html`<label><input ${!j ? "id=need" : ""} type="checkbox" name="need" value="${v}" aria-describedby="errneed" />${v}</label>`)}
-                        </div>`
-                      : k === 7
-                        ? html`<textarea
-                            id="message"
-                            name="message"
-                            maxlength="500"
-                            aria-describedby="errmessage"
-                          ></textarea>`
-                        : html`<input
-                            name="${name}"
-                            id="${name === "contact" ? "replyTo" : name}"
-                            maxlength="150"
-                            aria-describedby="err${name}"
-                            ${k < 3 ? "required" : ""}
-                          />`
-                }<span class="error" id="err${name}"></span>
-              </div>`,
-          )}
-          ${
-            key
-              ? html`<div
-                    class="cf-turnstile"
-                    data-sitekey="${key}"
-                    data-size="flexible"
-                  ></div>
-                  <script
-                    defer
-                    src="https://challenges.cloudflare.com/turnstile/v0/api.js"
-                  ></script>`
-              : ""
-          }
-          <button class="btn" type="submit">
-            Send enquiry ${i("Send", 17)}
-          </button>
-          <p id="feedback" role="status"></p>
-          <a hidden id="fallback" class="btn" href="${wa(s)}"
-            >Send on WhatsApp</a
-          >
-        </form>
+        ${enquiryForm(s, key)}
       </div>
     </section>`;
+}
+
+export function enquiryForm(s: Site, key: string) {
+  return html`<form
+    class="card pad"
+    method="post"
+    action="/api/enquiry"
+    novalidate
+  >
+    <h3>Send an enquiry</h3>
+    <div class="hp" aria-hidden="true">
+      <label for="website">Website</label>
+      <input id="website" name="website" tabindex="-1" autocomplete="off" />
+    </div>
+    ${[
+      ["name", "Name"],
+      ["contact", "Phone or WhatsApp (or email)"],
+      ["email", "Email (for instant confirmation & reply date)"],
+      ["business", "Business name"],
+      ["type", "Business type"],
+      ["need", "What you need"],
+      ["budget", "Budget (optional)"],
+      ["timeline", "Timeline (optional)"],
+      ["message", "Message (optional)"],
+    ].map(
+      ([name, label]) =>
+        html`<div class="field">
+          <label for="${name === "contact" ? "replyTo" : name}">${label}</label
+          >${
+            name === "type"
+              ? html`<select
+                  id="type"
+                  name="type"
+                  required
+                  aria-describedby="errtype"
+                >
+                  <option value="">Select a business</option>
+                  ${types.map((t) => html`<option>${t}</option>`)}
+                </select>`
+              : name === "need"
+                ? html`<div
+                    class="checks"
+                    role="group"
+                    aria-label="What you need"
+                  >
+                    ${needs.map((v, j) => html`<label><input ${!j ? "id=need" : ""} type="checkbox" name="need" value="${v}" aria-describedby="errneed" />${v}</label>`)}
+                  </div>`
+                : name === "message"
+                  ? html`<textarea
+                      id="message"
+                      name="message"
+                      maxlength="500"
+                      aria-describedby="errmessage"
+                    ></textarea>`
+                  : html`<input
+                      ${name === "email" ? html`type="email" autocomplete="email"` : ""}
+                      name="${name}"
+                      id="${name === "contact" ? "replyTo" : name}"
+                      maxlength="150"
+                      aria-describedby="err${name}"
+                      ${["name", "contact", "business"].includes(name) ? "required" : ""}
+                    />`
+          }<span class="error" id="err${name}"></span>
+        </div>`,
+    )}
+    ${
+      key
+        ? html`<div
+            class="cf-turnstile"
+            data-sitekey="${key}"
+            data-size="flexible"
+            data-lazy-turnstile="1"
+          ></div>`
+        : ""
+    }
+    <button class="btn" type="submit">Send enquiry ${i("Send", 17)}</button>
+    <p id="feedback" role="status"></p>
+    <a hidden id="fallback" class="btn" href="${wa(s)}">Send on WhatsApp</a>
+  </form>`;
 }

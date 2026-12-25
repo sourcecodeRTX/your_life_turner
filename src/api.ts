@@ -3,6 +3,7 @@ import { bodyLimit } from "hono/body-limit";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import { config, posts, blobBase, type App } from "./db";
 import { needs, types, type Post } from "./data";
+import { wa } from "../site.config";
 import { keys, mime } from "./media";
 import { validatePost } from "./validation";
 import { article } from "./reading";
@@ -37,16 +38,113 @@ api.use("*", async (c, next) => {
   await next();
 });
 api.use("*", bodyLimit({ maxSize: 9_000_000 }));
+const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const istOffset = 5.5 * 3600000;
+function addBusinessDays(nowMs: number, count: number) {
+  const d = new Date(nowMs + istOffset);
+  let added = 0;
+  while (added < count) {
+    d.setUTCDate(d.getUTCDate() + 1);
+    const dayOfWeek = d.getUTCDay();
+    if (dayOfWeek !== 0 && dayOfWeek !== 6) added++;
+  }
+  return d;
+}
+function fmtISTDate(d: Date) {
+  return d.toLocaleDateString("en-IN", {
+    timeZone: "UTC",
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+function icsDate(d: Date) {
+  return d.toISOString().slice(0, 10).replaceAll("-", "");
+}
+function replyWindowIST(nowMs: number) {
+  const first = addBusinessDays(nowMs, 1);
+  const second = addBusinessDays(nowMs, 2);
+  const nextAfterSecond = new Date(second.getTime() + day);
+  return {
+    first: fmtISTDate(first),
+    second: fmtISTDate(second),
+    label: `${fmtISTDate(first)} – ${fmtISTDate(second)}`,
+    submittedIST: new Date(nowMs).toLocaleString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    }),
+    dtStart: icsDate(first),
+    dtEnd: icsDate(nextAfterSecond),
+  };
+}
+function buildReminderIcs(
+  business: string,
+  dtStart: string,
+  dtEnd: string,
+  origin: string,
+  ownerEmail: string,
+) {
+  const safe = (v: string) =>
+    v.replaceAll("\\", "\\\\").replaceAll(",", "\\,").replaceAll(";", "\\;").replaceAll("\n", " ");
+  const stamp = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
+  const ics = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Your Life Turner//Enquiry//EN",
+    "CALSCALE:GREGORIAN",
+    "METHOD:PUBLISH",
+    "BEGIN:VEVENT",
+    `UID:${crypto.randomUUID()}@yourlifeturner.in`,
+    `DTSTAMP:${stamp}`,
+    `DTSTART;VALUE=DATE:${dtStart}`,
+    `DTEND;VALUE=DATE:${dtEnd}`,
+    `SUMMARY:${safe(`Expected reply from Your Life Turner — ${business}`)}`,
+    `DESCRIPTION:${safe(`Follow-up window for your enquiry submitted at ${origin}. Reach us at ${ownerEmail} if urgent.`)}`,
+    `URL:${origin}/contact`,
+    "END:VEVENT",
+    "END:VCALENDAR",
+  ].join("\r\n");
+  const bytes = new TextEncoder().encode(ics);
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin);
+}
 api.post("/enquiry", async (c) => {
   const env = c.env,
     d = await c.req.json<any>(),
     s = await config(env.DB);
+  // Silent honeypot drop for automated spam bots
+  if (typeof d?.website === "string" && d.website.trim())
+    return c.json({ saved: true, emailed: false, visitorEmailed: false });
   if (!env.TURNSTILE_SECRET || !env.TURNSTILE_SITE_KEY)
     return c.json({ saved: false, error: "Verification unavailable" });
+  const ipAddr = c.req.header("cf-connecting-ip") || "local";
+  if (env.SESSION_SECRET && env.SESSION_SECRET.length >= 32) {
+    const ipKey = await digest(env.SESSION_SECRET, "enq:" + ipAddr);
+    const recent = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM attempts WHERE ip=? AND created>?",
+    )
+      .bind(ipKey, Date.now() - 600000)
+      .first<number>("n");
+    if (Number(recent) >= 6)
+      return c.json(
+        { error: "Please wait a few minutes before sending another enquiry." },
+        429,
+      );
+    await env.DB.prepare("INSERT INTO attempts VALUES(?,?)")
+      .bind(ipKey, Date.now())
+      .run();
+  }
   const data: Record<string, string> = {};
   for (const k of [
     "name",
     "contact",
+    "email",
     "business",
     "type",
     "budget",
@@ -66,9 +164,11 @@ api.post("/enquiry", async (c) => {
     !d.need.length ||
     d.need.length > needs.length ||
     !d.need.every((v: string) => needs.includes(v)) ||
-    !/^([^\s@]+@[^\s@]+\.[^\s@]+|\+?[\d() .-]{7,24})$/.test(data.contact)
+    !/^([^\s@]+@[^\s@]+\.[^\s@]+|\+?[\d() .-]{7,24})$/.test(data.contact) ||
+    (data.email && !emailRe.test(data.email))
   )
     return c.json({ error: "Please check the required fields." }, 400);
+  if (!data.email) delete data.email;
   data.need = d.need.join(", ");
   const token = d["cf-turnstile-response"];
   if (typeof token !== "string" || !token || token.length > 2048)
@@ -77,8 +177,7 @@ api.post("/enquiry", async (c) => {
     secret: env.TURNSTILE_SECRET,
     response: token,
   });
-  const ip = c.req.header("cf-connecting-ip");
-  if (ip) body.set("remoteip", ip);
+  if (ipAddr !== "local") body.set("remoteip", ipAddr);
   let verified = false;
   try {
     const check = await fetch(
@@ -104,16 +203,23 @@ api.post("/enquiry", async (c) => {
   )
     .bind(created, JSON.stringify(rest), source)
     .run();
-  const origin = s.domain || new URL(c.req.url).origin;
+  const origin = (s.domain || new URL(c.req.url).origin).replace(/\/$/, "");
+  const win = replyWindowIST(created);
+  const visitorEmail =
+    (data.email && emailRe.test(data.email) ? data.email : "") ||
+    (emailRe.test(data.contact) ? data.contact : "");
   const lines = [
     ["Name", data.name],
-    ["Phone / Email", data.contact],
+    ["Phone / Contact", data.contact],
+    ["Email", data.email || (emailRe.test(data.contact) ? data.contact : "")],
     ["Business", data.business],
     ["Business Type", data.type],
     ["Interested In", data.need],
     ["Budget", data.budget],
     ["Timeline", data.timeline],
     ["Message", data.message],
+    ["Submitted (IST)", win.submittedIST],
+    ["Expected Reply Window", `${win.label} (IST)`],
     ["Source", source || "/"],
   ].filter(([, v]) => v);
   const esc = (v: string) =>
@@ -123,7 +229,9 @@ api.post("/enquiry", async (c) => {
       .replaceAll(">", "&gt;");
   const tasks: Promise<unknown>[] = [];
   let emailIdx = -1;
-  const from = env.RESEND_FROM || s.email;
+  let visitorIdx = -1;
+  const fromAddr = env.RESEND_FROM || s.email;
+  const from = fromAddr ? `${s.name} <${fromAddr}>` : "";
   if (env.RESEND_API_KEY && s.email && from) {
     emailIdx = tasks.length;
     tasks.push(
@@ -136,13 +244,13 @@ api.post("/enquiry", async (c) => {
         body: JSON.stringify({
           from,
           to: [s.email],
-          ...(data.contact.includes("@") ? { reply_to: data.contact } : {}),
+          ...(visitorEmail ? { reply_to: visitorEmail } : {}),
           subject: `New enquiry: ${data.name} (${data.business})`,
           text:
             lines.map(([k, v]) => `${k}: ${v}`).join("\n") +
             `\n\nOpen dashboard: ${origin}/admin#enquiries`,
           html:
-            `<h2>New website enquiry</h2><table style="border-collapse:collapse;font-family:sans-serif">` +
+            `<h2>New website enquiry</h2><p><strong>Reply by:</strong> ${esc(win.label)} (IST)</p><table style="border-collapse:collapse;font-family:sans-serif">` +
             lines
               .map(
                 ([k, v]) =>
@@ -154,6 +262,84 @@ api.post("/enquiry", async (c) => {
         signal: AbortSignal.timeout(7000),
       }),
     );
+    if (visitorEmail) {
+      visitorIdx = tasks.length;
+      const summaryLines = [
+        ["Business", data.business],
+        ["Business Type", data.type],
+        ["Interested In", data.need],
+        ["Budget", data.budget],
+        ["Timeline", data.timeline],
+        ["Message", data.message],
+      ].filter(([, v]) => v);
+      const waLink = wa(
+        s,
+        `Hi, I just submitted an enquiry for ${data.business}.`,
+      );
+      tasks.push(
+        fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: {
+            Authorization: "Bearer " + env.RESEND_API_KEY,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            from,
+            to: [visitorEmail],
+            reply_to: s.email,
+            subject: `Enquiry received — ${s.name} (reply window: ${win.first} – ${win.second})`,
+            text: [
+              `Hi ${data.name},`,
+              "",
+              `Thank you for contacting ${s.name}! Your enquiry details have been saved safely.`,
+              `We will review your request and reply within 1–2 business days:`,
+              `Expected reply dates: ${win.label} (IST)`,
+              "",
+              "Summary of your enquiry:",
+              ...summaryLines.map(([k, v]) => `- ${k}: ${v}`),
+              "",
+              `For urgent help, message on WhatsApp: ${waLink}`,
+              `Or reply directly to this email (${s.email}).`,
+              "",
+              `— ${s.owner}, ${s.name}`,
+              origin,
+            ].join("\n"),
+            html: `<div style="font-family:sans-serif;max-width:600px;margin:auto;border:2px solid #1b1915;border-radius:12px;overflow:hidden;background:#fff9ec;color:#1b1915">
+              <div style="background:#ffda22;padding:18px 22px;border-bottom:2px solid #1b1915">
+                <strong style="font-size:18px">${esc(s.name)}</strong>
+              </div>
+              <div style="padding:22px">
+                <h2 style="margin:0 0 10px;font-size:22px">Hi ${esc(data.name)}, your details are saved!</h2>
+                <p style="margin:0 0 16px;line-height:1.5">Thank you for reaching out. We will review your enquiry and connect with you within <strong>1–2 business days</strong>.</p>
+                <div style="background:#fff;border:2px solid #1b1915;border-radius:8px;padding:14px 16px;margin:0 0 18px">
+                  <div style="font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#5a5a55;font-weight:700">Expected reply calendar dates (IST)</div>
+                  <div style="font-size:19px;font-weight:800;margin-top:4px">${esc(win.label)}</div>
+                </div>
+                <table style="border-collapse:collapse;width:100%;font-size:14px;margin-bottom:18px">
+                  ${summaryLines.map(([k, v]) => `<tr><td style="padding:5px 10px 5px 0;font-weight:700;vertical-align:top;width:130px">${esc(k)}</td><td style="padding:5px 0">${esc(v)}</td></tr>`).join("")}
+                </table>
+                <p style="margin:0 0 14px;font-size:14px">A calendar reminder (<code>reply-reminder.ics</code>) is attached so you can save this follow-up window.</p>
+                <a href="${esc(waLink)}" style="display:inline-block;background:#ffda22;color:#1b1915;text-decoration:none;font-weight:700;padding:10px 18px;border:2px solid #1b1915;border-radius:999px">Urgent? Message on WhatsApp</a>
+                <p style="margin:20px 0 0;font-size:13px;color:#5a5a55">— ${esc(s.owner)}, ${esc(s.name)} · <a href="${esc(origin)}" style="color:#1b1915">${esc(origin.replace(/^https?:\/\//, ""))}</a></p>
+              </div>
+            </div>`,
+            attachments: [
+              {
+                filename: "reply-reminder.ics",
+                content: buildReminderIcs(
+                  data.business,
+                  win.dtStart,
+                  win.dtEnd,
+                  origin,
+                  s.email,
+                ),
+              },
+            ],
+          }),
+          signal: AbortSignal.timeout(7000),
+        }),
+      );
+    }
   }
   if (env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) {
     tasks.push(
@@ -196,7 +382,20 @@ api.post("/enquiry", async (c) => {
     emailIdx >= 0 &&
     settled[emailIdx]?.status === "fulfilled" &&
     (settled[emailIdx] as PromiseFulfilledResult<Response>).value.ok;
-  return c.json({ saved: true, emailed });
+  const visitorEmailed =
+    visitorIdx >= 0 &&
+    settled[visitorIdx]?.status === "fulfilled" &&
+    (settled[visitorIdx] as PromiseFulfilledResult<Response>).value.ok;
+  const message = visitorEmailed
+    ? `Your details have been saved and a confirmation email has been sent. We will reply within 1–2 business days (${win.label} IST).`
+    : `Your details have been saved. We will contact you within 1–2 business days (${win.label} IST).`;
+  return c.json({
+    saved: true,
+    emailed,
+    visitorEmailed,
+    replyWindow: win.label,
+    message,
+  });
 });
 api.post("/event", async (c) => {
   const d = await c.req.json<any>();

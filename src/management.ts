@@ -289,6 +289,10 @@ export const settingsSchema = z
     shareImage: link,
     location: z.string().max(250),
     analytics: z.enum(["off", "consent"]),
+    gaMeasurementId: z
+      .string()
+      .trim()
+      .refine((v) => !v || /^G-[A-Z0-9]+$/.test(v)),
     featuredReel: z
       .string()
       .max(100)

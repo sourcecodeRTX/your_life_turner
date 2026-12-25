@@ -45,20 +45,47 @@ export function guideAssets(p: Post) {
 }
 function thumbnail(p: Post) {
   const { image, thumbnail } = guideAssets(p);
+  const isArt2 = /^\/art2\/\d+\.jpg$/.test(thumbnail);
+  const base = isArt2 ? thumbnail.slice(0, -4) : "";
   return html`<div class="portrait">
     ${
       image
-        ? html`<img
-            class="guideArt"
-            src="${thumbnail}"
-            alt="${image.alt || p.translations.en.title}"
-            loading="lazy"
-            width="480"
-            height="853"
-          />`
+        ? isArt2
+          ? html`<picture>
+              <source
+                type="image/webp"
+                srcset="${base}-480.webp 480w, ${base}.webp 960w"
+                sizes="(max-width:740px) 90vw, 320px"
+              />
+              <img
+                class="guideArt"
+                src="${thumbnail}"
+                alt="${image.alt || p.translations.en.title}"
+                loading="lazy"
+                decoding="async"
+                width="480"
+                height="853"
+              />
+            </picture>`
+          : html`<img
+              class="guideArt"
+              src="${thumbnail}"
+              alt="${image.alt || p.translations.en.title}"
+              loading="lazy"
+              decoding="async"
+              width="480"
+              height="853"
+            />`
         : html`<div class="guideArt illustrated" aria-hidden="true">
             <span>YOUR LIFE TURNER</span>
-            <img src="${thumbnail}" alt="" loading="lazy" />
+            <img
+              src="${thumbnail}"
+              alt=""
+              loading="lazy"
+              decoding="async"
+              width="320"
+              height="220"
+            />
             <b
               >${p.slug === "table" ? "Table reservations" : p.slug === "menu" ? "QR menu" : p.category}</b
             >

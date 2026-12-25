@@ -129,9 +129,29 @@ function track() {
     if ((e.target as Element).closest('a[href^="https://wa.me/"]')) event("wa");
   });
 }
+function loadGA() {
+  const gaId = document.body.dataset.gaId;
+  if (!gaId || !/^G-[A-Z0-9]+$/.test(gaId)) return;
+  if (document.querySelector('script[src*="googletagmanager.com/gtag/js"]'))
+    return;
+  const w = window as any;
+  w.dataLayer = w.dataLayer || [];
+  function gtag(..._args: unknown[]) {
+    w.dataLayer.push(arguments);
+  }
+  w.gtag = gtag;
+  gtag("js", new Date());
+  gtag("config", gaId, { anonymize_ip: true });
+  const s = document.createElement("script");
+  s.async = true;
+  s.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(gaId)}`;
+  document.head.append(s);
+}
 if (document.body.dataset.analytics === "consent") {
-  if (localStorage.analytics === "yes") track();
-  else if (!localStorage.analytics) {
+  if (localStorage.analytics === "yes") {
+    track();
+    loadGA();
+  } else if (!localStorage.analytics) {
     const ask = document.createElement("aside");
     ask.className = "consent card pad";
     ask.innerHTML =
@@ -141,7 +161,10 @@ if (document.body.dataset.analytics === "consent") {
         (b.onclick = () => {
           localStorage.analytics = k ? "no" : "yes";
           ask.remove();
-          if (!k) track();
+          if (!k) {
+            track();
+            loadGA();
+          }
         }),
     );
     document.body.append(ask);
@@ -318,3 +341,4 @@ if (header) {
   window.addEventListener("hashchange", () => jump(location.hash));
   if (location.hash) jump(location.hash);
 }
+import "./enquiry";

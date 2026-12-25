@@ -3,13 +3,41 @@ import { serveMedia } from "./media";
 import { Hono } from "hono";
 import { html, raw } from "hono/html";
 import { head, foot, logo, progress } from "./common";
-import { landing } from "./landing";
+import { landing, enquiryForm, questions } from "./landing";
+import { aboutPage, contactPage, privacyPage, termsPage } from "./pages";
 import { config, posts, blobBase, type App, type Env } from "./db";
 import { previews, indexPage, article } from "./reading";
 import { introduction } from "./data";
 import { api } from "./api";
 import { og } from "./og";
 const app = new Hono<App>();
+// Canonical redirect: www -> apex & short legal URLs
+app.use("*", async (c, next) => {
+  const url = new URL(c.req.url);
+  if (url.hostname === "www.yourlifeturner.in") {
+    url.hostname = "yourlifeturner.in";
+    url.protocol = "https:";
+    return c.redirect(url.toString(), 301);
+  }
+  c.header("X-Content-Type-Options", "nosniff");
+  c.header("Referrer-Policy", "strict-origin-when-cross-origin");
+  c.header("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  if (url.protocol === "https:") {
+    c.header(
+      "Strict-Transport-Security",
+      "max-age=31536000; includeSubDomains",
+    );
+  }
+  if (
+    url.pathname === "/admin" ||
+    url.pathname.startsWith("/api/") ||
+    url.pathname.startsWith("/oauth/") ||
+    url.pathname === "/mcp"
+  ) {
+    c.header("X-Robots-Tag", "noindex, nofollow");
+  }
+  await next();
+});
 app.route("/", mcp);
 app.route("/api", api);
 app.get("/media/:key", async (c) => {
@@ -27,6 +55,11 @@ app.get("/admin", async (c) => {
   c.header("X-Robots-Tag", "noindex, nofollow");
   c.header("Cache-Control", "no-store");
   c.header("X-Frame-Options", "DENY");
+  c.header("Referrer-Policy", "no-referrer");
+  c.header(
+    "Content-Security-Policy",
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; font-src 'self' data:; connect-src 'self' https:; frame-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+  );
   return c.html(
     html`<!doctype html>
       <html lang="en">
@@ -55,6 +88,8 @@ app.get("/admin", async (c) => {
       </html>`,
   );
 });
+app.get("/privacy", (c) => c.redirect("/privacy-policy", 301));
+app.get("/terms", (c) => c.redirect("/terms-and-conditions", 301));
 app.on(
   "GET",
   ["/journal", "/journal/:slug", "/journal/:slug/setup.txt"],
@@ -71,12 +106,18 @@ app.get("*", async (c) => {
     path = url.pathname,
     db = c.env.DB;
   const s = await config(db),
-    origin = s.domain || url.origin;
+    origin = (s.domain || url.origin).replace(/\/$/, "");
   if (path === "/robots.txt")
     return c.text(
-      "User-agent: *\nDisallow: /admin\nDisallow: /api/\nSitemap: " +
-        origin +
-        "/sitemap.xml",
+      [
+        "User-agent: *",
+        "Allow: /",
+        "Disallow: /admin",
+        "Disallow: /api/",
+        "Disallow: /oauth/",
+        "Disallow: /mcp",
+        "Sitemap: " + origin + "/sitemap.xml",
+      ].join("\n"),
     );
   const list = await posts(db);
   const setup = list.find((p) => path === "/blog/" + p.slug + "/setup.txt");
@@ -106,14 +147,27 @@ app.get("*", async (c) => {
   );
   const xml = (body: unknown, format = "application/xml") =>
     new Response('<?xml version="1.0" encoding="UTF-8"?>' + body, {
-      headers: { "Content-Type": format + "; charset=utf-8" },
+      headers: {
+        "Content-Type": format + "; charset=utf-8",
+        "Cache-Control": "public, max-age=3600",
+      },
     });
-  if (path === "/sitemap.xml")
+  if (path === "/sitemap.xml") {
+    const staticPages = [
+      ["/", "1.0"],
+      ["/about", "0.8"],
+      ["/contact", "0.8"],
+      ["/blog", "0.9"],
+      ["/menu", "0.4"],
+      ["/privacy-policy", "0.3"],
+      ["/terms-and-conditions", "0.3"],
+    ] as const;
     return xml(
       html`<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
-        >${["/", "/blog", ...list.map((p) => "/blog/" + p.slug)].map((p) => html`<url><loc>${origin + p}</loc></url>`)}</urlset
+        >${staticPages.map(([p, prio]) => html`<url><loc>${origin + p}</loc><priority>${prio}</priority></url>`)}${list.map((p) => html`<url><loc>${origin + "/blog/" + p.slug}</loc><lastmod>${new Date(p.updated || p.publish || Date.now()).toISOString().slice(0, 10)}</lastmod><priority>0.7</priority></url>`)}</urlset
       >`,
     );
+  }
   if (path === "/blog/feed.xml")
     return xml(
       html`<rss version="2.0"><channel><title>${s.name}</title><link>${origin}/blog</link><description>Practical business guides</description>${list.map((p) => html`<item><title>${p.translations.en.title}</title><link>${origin}/blog/${p.slug}</link><guid>${origin}/blog/${p.slug}</guid><pubDate>${new Date(p.publish!).toUTCString()}</pubDate><description>${p.translations.en.excerpt}</description></item>`)}</channel></rss>`,
@@ -126,9 +180,9 @@ app.get("*", async (c) => {
         ? og(s.name, "Websites & Automation")
         : c.notFound();
   const t = found?.translations.en;
-  let title = "Websites, AI automation and business software",
+  let title = "AI Automation & Websites for Businesses",
     description =
-      "Websites and tools for local businesses, plus free step-by-step guides for beginners.",
+      "Fast mobile-first websites, WhatsApp booking & n8n automation, AI assistants, and free step-by-step guides for local businesses in India.",
     body,
     script = "base";
   if (path === "/") {
@@ -157,10 +211,30 @@ app.get("*", async (c) => {
       list.map((p) => p.slug),
     );
     script = "home";
-  } else if (path === "/blog") {
-    title = "Blog · Free business guides";
+  } else if (path === "/about") {
+    title = "About Us — Web & AI Developer India";
     description =
-      "Follow practical guides to build a website, write replies and automate daily tasks.";
+      "Meet Ratty Ram, founder of Your Life Turner. Building fast websites, WhatsApp & n8n automations, and free guides for local businesses in India.";
+    body = aboutPage(s);
+  } else if (path === "/contact") {
+    title = "Contact Us — Website & Automation Enquiry";
+    description =
+      "Enquire about custom websites, WhatsApp booking automation, n8n workflows, or AI assistants for your business. Reply within 1–2 business days.";
+    body = contactPage(s, enquiryForm(s, c.env.TURNSTILE_SITE_KEY || ""));
+  } else if (path === "/privacy-policy") {
+    title = "Privacy Policy";
+    description =
+      "Read how Your Life Turner collects, protects, and uses enquiry data, Turnstile verification, and optional analytics consent.";
+    body = privacyPage(s);
+  } else if (path === "/terms-and-conditions") {
+    title = "Terms & Conditions";
+    description =
+      "Terms and conditions for using free guides, AI prompts, workflows, and custom website or automation services from Your Life Turner.";
+    body = termsPage(s);
+  } else if (path === "/blog") {
+    title = "Free AI Automation & Website Guides";
+    description =
+      "Follow practical step-by-step guides to build a small business website, automate WhatsApp replies, and set up n8n workflows for free.";
     body = indexPage(list);
   } else if (found && t) {
     title = t.title;
@@ -168,8 +242,9 @@ app.get("*", async (c) => {
     body = article(found, list, s, origin);
     script = "blog";
   } else if (path === "/menu") {
-    title = "Example QR menu";
-    description = "An example of a mobile menu guests can scan.";
+    title = "Example QR Café Menu";
+    description =
+      "A fast mobile-first QR menu example customers can scan directly from their table.";
     body = html`<div class="wrap page">
       <h1 class="title">Example menu</h1>
       <div class="card pad">
@@ -189,14 +264,54 @@ app.get("*", async (c) => {
     image = found
       ? origin + "/og/" + found.slug + ".png"
       : s.shareImage || origin + "/og/home.png";
-  const graph = [
+  const sameAs = [s.instagram, s.youtube, s.facebook].filter(Boolean);
+  const pageTitleMap: Record<string, string> = {
+    "/about": "About Us",
+    "/contact": "Contact Us",
+    "/privacy-policy": "Privacy Policy",
+    "/terms-and-conditions": "Terms & Conditions",
+    "/blog": "Blog",
+    "/menu": "Example Menu",
+  };
+  const graph: Record<string, unknown>[] = [
     {
-      "@type": "Organization",
+      "@type": "ProfessionalService",
       name: s.name,
       url: origin,
       logo: origin + "/mark.svg",
+      image: s.shareImage || origin + "/og/home.png",
+      email: s.email || undefined,
       telephone: "+" + s.whatsapp,
+      areaServed: s.location || "IN",
+      founder: { "@type": "Person", name: s.owner },
+      ...(sameAs.length ? { sameAs } : {}),
     },
+    {
+      "@type": "WebSite",
+      name: s.name,
+      url: origin,
+    },
+    ...(path === "/"
+      ? [
+          {
+            "@type": "FAQPage",
+            mainEntity: questions.map(([q, a]) => ({
+              "@type": "Question",
+              name: q,
+              acceptedAnswer: { "@type": "Answer", text: a },
+            })),
+          },
+        ]
+      : []),
+    ...(path === "/about"
+      ? [{ "@type": "AboutPage", name: title, url: canonical }]
+      : []),
+    ...(path === "/contact"
+      ? [{ "@type": "ContactPage", name: title, url: canonical }]
+      : []),
+    ...(path === "/blog"
+      ? [{ "@type": "CollectionPage", name: title, url: canonical }]
+      : []),
     ...(found
       ? [
           {
@@ -207,6 +322,12 @@ app.get("*", async (c) => {
             datePublished: new Date(found.publish!).toISOString(),
             dateModified: new Date(found.updated).toISOString(),
             author: { "@type": "Person", name: s.owner },
+            publisher: {
+              "@type": "Organization",
+              name: s.name,
+              logo: { "@type": "ImageObject", url: origin + "/mark.svg" },
+            },
+            mainEntityOfPage: canonical,
           },
         ]
       : []),
@@ -215,7 +336,9 @@ app.get("*", async (c) => {
       itemListElement: [
         ["Home", origin],
         ...(found ? [["Blog", origin + "/blog"]] : []),
-        ...(path === "/" ? [] : [[title, canonical]]),
+        ...(path === "/"
+          ? []
+          : [[pageTitleMap[path] || title, canonical]]),
       ].map(([name, item], k) => ({
         "@type": "ListItem",
         position: k + 1,
@@ -224,6 +347,24 @@ app.get("*", async (c) => {
       })),
     },
   ];
+  const gaId = (c.env.GA_MEASUREMENT_ID || s.gaMeasurementId || "").trim();
+  const gaAllowed = /^G-[A-Z0-9]+$/.test(gaId);
+  c.header(
+    "Content-Security-Policy",
+    [
+      "default-src 'self'",
+      `script-src 'self' https://challenges.cloudflare.com${gaAllowed ? " https://www.googletagmanager.com" : ""}`,
+      "style-src 'self' 'unsafe-inline'",
+      `img-src 'self' data: https:${gaAllowed ? " https://www.google-analytics.com" : ""}`,
+      "media-src 'self' https:",
+      "font-src 'self' data:",
+      `connect-src 'self' https://challenges.cloudflare.com${gaAllowed ? " https://www.google-analytics.com https://region1.google-analytics.com" : ""}`,
+      "frame-src https://challenges.cloudflare.com",
+      "frame-ancestors 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+    ].join("; "),
+  );
   return c.html(
     html`<!doctype html>
       <html lang="en">
@@ -233,6 +374,7 @@ app.get("*", async (c) => {
             name="viewport"
             content="width=device-width, initial-scale=1, viewport-fit=cover"
           />
+          <meta name="theme-color" content="#ffda22" />
           <title>${title} | ${s.name}</title>
           <meta name="description" content="${description}" />
           <link rel="canonical" href="${canonical}" />
@@ -240,16 +382,41 @@ app.get("*", async (c) => {
           <link
             rel="preload"
             as="font"
+            type="font/woff2"
             href="/bricolage-grotesque-latin-wght-normal.woff2"
             crossorigin
           />
+          <link
+            rel="preload"
+            as="font"
+            type="font/woff2"
+            href="/dm-sans-latin-wght-normal.woff2"
+            crossorigin
+          />
+          ${
+            path === "/"
+              ? html`<link
+                  rel="preload"
+                  as="image"
+                  href="/art/turner.webp"
+                  imagesrcset="/art/turner-sm.webp 550w, /art/turner.webp 1060w"
+                  imagesizes="(max-width:740px) 75vw, 37vw"
+                  fetchpriority="high"
+                />`
+              : ""
+          }
           <link rel="stylesheet" href="/theme.css" />
+          <meta property="og:site_name" content="${s.name}" />
+          <meta property="og:locale" content="en_IN" />
           <meta property="og:title" content="${title}" />
           <meta property="og:image" content="${image}" />
           <meta property="og:description" content="${description}" />
           <meta property="og:type" content="${found ? "article" : "website"}" />
           <meta property="og:url" content="${canonical}" />
           <meta name="twitter:card" content="summary_large_image" />
+          <meta name="twitter:title" content="${title}" />
+          <meta name="twitter:description" content="${description}" />
+          <meta name="twitter:image" content="${image}" />
           <link
             rel="alternate"
             type="application/rss+xml"
@@ -259,7 +426,10 @@ app.get("*", async (c) => {
             ${raw(JSON.stringify({ "@context": "https://schema.org", "@graph": graph }).replaceAll("<", "\\u003c"))}
           </script>
         </head>
-        <body data-analytics="${s.analytics}">
+        <body
+          data-analytics="${s.analytics}"
+          ${gaAllowed ? html`data-ga-id="${gaId}"` : ""}
+        >
           ${progress} ${head()}
           <main>${body}</main>
           ${foot(s)}

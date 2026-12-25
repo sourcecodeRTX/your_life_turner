@@ -147,6 +147,32 @@ export function i(name: Icon, size = 20) {
     }
   </svg>`;
 }
+export const instagramIcon = html`<svg
+  viewBox="0 0 24 24"
+  width="20"
+  height="20"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2.2"
+  aria-hidden="true"
+>
+  <rect x="2.5" y="2.5" width="19" height="19" rx="5" />
+  <circle cx="12" cy="12" r="4.5" />
+  <circle cx="18" cy="6.5" r="1.2" fill="currentColor" stroke="none" />
+</svg>`;
+export const youtubeIcon = html`<svg
+  viewBox="0 0 24 24"
+  width="21"
+  height="21"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2.1"
+  stroke-linejoin="round"
+  aria-hidden="true"
+>
+  <rect x="2.2" y="5" width="19.6" height="14" rx="4" />
+  <path d="M10 9l5.5 3-5.5 3Z" fill="currentColor" stroke="none" />
+</svg>`;
 const links = () =>
   [
     ["Home", "/#hero"],
@@ -155,6 +181,13 @@ const links = () =>
     ["Services", "/#services"],
     ["Blog", "/blog"],
     ["About", "/#about"],
+  ].map(([name, url]) => html`<a href="${url}">${name}</a>`);
+const importantLinks = () =>
+  [
+    ["About Us", "/about"],
+    ["Contact Us", "/contact"],
+    ["Privacy Policy", "/privacy-policy"],
+    ["Terms & Conditions", "/terms-and-conditions"],
   ].map(([name, url]) => html`<a href="${url}">${name}</a>`);
 export const logo = html`<a
   class="logo"
@@ -191,22 +224,30 @@ export const foot = (s: Site) =>
     <div class="wrap">
       <div class="bar">
         ${logo}
-        <nav>${links()}</nav>
+        <nav aria-label="Footer navigation">${links()}</nav>
         <a class="btn" href="#top" aria-label="Return to top"
           >${i("ArrowUp")}</a
         >
       </div>
+      <div class="footerLegal" aria-label="Important pages">
+        <span class="footerLabel">Important</span>
+        <div class="footerLinks">${importantLinks()}</div>
+      </div>
       <div class="socials">
-        <span>© ${new Date().getFullYear()} ${s.name} ${s.location}</span>${(
+        <span
+          >© ${new Date().getFullYear()} ${s.name}${s.location ? " · " + s.location : ""}</span
+        >${(
           ["instagram", "youtube", "facebook", "email"] as const
         ).map((n, k) => {
-          let label = ["Instagram", "YouTube", "Facebook", "Email"][k];
+          const label = ["Instagram", "YouTube", "Facebook", "Email"][k];
           return s[n]
-            ? html`<a href="${n === "email" ? "mailto:" + s.email : s[n]}"
-                >${n === "email" ? s.email : label}</a
+            ? html`<a
+                href="${n === "email" ? "mailto:" + s.email : s[n]}"
+                ${n === "email" ? "" : html`target="_blank" rel="noopener"`}
+                >${n === "instagram" ? instagramIcon : n === "youtube" ? youtubeIcon : n === "email" ? i("Mail", 18) : ""}${n === "email" ? s.email : label}</a
               >`
             : "";
-        })}<a href="${wa(s)}">WhatsApp</a>
+        })}<a href="${wa(s)}" target="_blank" rel="noopener">${i("wa", 18)}WhatsApp</a>
       </div>
     </div>
   </footer>`;

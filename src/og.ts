@@ -36,7 +36,7 @@ export async function og(title: string, category: string) {
   return new Response(new Uint8Array(png), {
     headers: {
       "Content-Type": "image/png",
-      "Cache-Control": "public,max-age=3600",
+      "Cache-Control": "public, max-age=86400, s-maxage=604800",
     },
   });
 }
