@@ -6,7 +6,7 @@ export const all = <T extends HTMLElement = HTMLElement>(
   sel: string,
   root: ParentNode = document,
 ) => Array.from(root.querySelectorAll<T>(sel));
-const header = $("#top");
+const header = $("#siteHeader");
 if (header) {
   let previous = window.scrollY;
   const reveal = () => header.classList.remove("nav-hidden");
@@ -29,18 +29,32 @@ if (header) {
     { passive: true },
   );
 }
-const menu = $(".toggle");
-if (menu)
-  menu.onclick = () =>
-    menu.setAttribute(
-      "aria-expanded",
-      String($("#nav").classList.toggle("open")),
-    );
-if ($("#nav"))
-  $("#nav").onclick = () => {
-    menu.setAttribute("aria-expanded", "false");
-    $("#nav").classList.remove("open");
+const menu = $(".toggle"),
+  nav = $("#nav");
+if (menu && nav) {
+  const setOpen = (open: boolean) => {
+    nav.classList.toggle("open", open);
+    menu.setAttribute("aria-expanded", String(open));
   };
+  menu.onclick = () => setOpen(!nav.classList.contains("open"));
+  document.addEventListener("click", (event) => {
+    const target = event.target as Element;
+    if (
+      !menu.contains(target) &&
+      (!nav.contains(target) || target.closest("a"))
+    )
+      setOpen(false);
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && nav.classList.contains("open")) {
+      setOpen(false);
+      menu.focus({ preventScroll: true });
+    }
+  });
+  matchMedia("(max-width: 1020px)").addEventListener("change", () =>
+    setOpen(false),
+  );
+}
 document.addEventListener("click", async (e) => {
   const b = (e.target as Element).closest<HTMLElement>("[data-copy]");
   if (!b) return;
@@ -146,7 +160,7 @@ function loadGA() {
   s.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(gaId)}`;
   document.head.append(s);
 }
-if (document.body.dataset.analytics === "consent") {
+function requestAnalytics() {
   if (localStorage.analytics === "yes") {
     track();
     loadGA();
@@ -167,6 +181,14 @@ if (document.body.dataset.analytics === "consent") {
         }),
     );
     document.body.append(ask);
+  }
+}
+
+if (document.body.dataset.analytics === "consent") {
+  try {
+    requestAnalytics();
+  } catch {
+    // Blocked storage must not prevent navigation or other controls loading.
   }
 }
 
@@ -255,6 +277,7 @@ reduced.addEventListener("change", () => {
 
 if (header) {
   const home = $("#hero");
+  const targets = "main > section, .services article[id]";
   let destination: Element | undefined;
   const arrival = new IntersectionObserver(
     (entries, observer) => {
@@ -299,7 +322,9 @@ if (header) {
     if (hash === "#top" || (home && hash === "#hero")) {
       header.classList.remove("nav-hidden");
       window.scrollTo({ top: 0, behavior });
-    } else if (home && section?.matches("main>section")) {
+    } else if (home && section?.matches(targets)) {
+      if (section.matches(".services article"))
+        section.focus({ preventScroll: true });
       section.scrollIntoView({ behavior });
     }
   }
@@ -327,10 +352,7 @@ if (header) {
     }
     if (
       link.hash !== "#top" &&
-      !(
-        home &&
-        document.getElementById(link.hash.slice(1))?.matches("main>section")
-      )
+      !(home && document.getElementById(link.hash.slice(1))?.matches(targets))
     )
       return;
     e.preventDefault();
@@ -338,6 +360,12 @@ if (header) {
     jump(link.hash);
   });
   window.addEventListener("hashchange", () => jump(location.hash));
-  if (location.hash) jump(location.hash);
+  if (location.hash) {
+    // Resolve the initial fragment once the preloaded fonts have settled.
+    const initial = location.hash;
+    document.fonts.ready.then(() => {
+      if (location.hash === initial) jump(initial);
+    });
+  }
 }
 import "./enquiry";

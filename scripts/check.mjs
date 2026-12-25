@@ -1,3 +1,4 @@
+import { mockTurnstile } from "./turnstile-fixture.mjs";
 import { checkLinks } from "./links.mjs";
 import { adminCheck } from "./admin-check.mjs";
 import { chromium } from "playwright-core";
@@ -19,6 +20,7 @@ const page = async (options) => {
   p.on("response", (r) => {
     if (r.status() >= 400) errors.push(r.status() + " " + r.url());
   });
+  await mockTurnstile(p);
   p.on("pageerror", (e) => errors.push(e.message));
   await p.goto("/");
   await p.evaluate(() => document.fonts.ready);
@@ -49,7 +51,7 @@ try {
     await checkProgress();
     await arrow.click();
     await p.waitForFunction(
-      () => scrollY === 0 && !document.querySelector("#top.nav-hidden"),
+      () => scrollY === 0 && !document.querySelector("#siteHeader.nav-hidden"),
     );
     await checkProgress();
   }
@@ -59,12 +61,12 @@ try {
   };
   await scrollTo(360);
   await checkProgress();
-  await p.waitForSelector("#top.nav-hidden", { state: "attached" });
+  await p.waitForSelector("#siteHeader.nav-hidden", { state: "attached" });
   await scrollTo(358);
-  await p.waitForSelector("#top:not(.nav-hidden)");
+  await p.waitForSelector("#siteHeader:not(.nav-hidden)");
   await p.focus("#nav a");
   await scrollTo(600);
-  assert.equal(await p.locator("#top.nav-hidden").count(), 0);
+  assert.equal(await p.locator("#siteHeader.nav-hidden").count(), 0);
   await scrollTo(0);
   let knob = p.locator("#knob");
   assert.equal(await knob.getAttribute("aria-valuenow"), "1");
@@ -121,7 +123,7 @@ try {
     () =>
       Math.abs(
         document.querySelector("#guides").getBoundingClientRect().top -
-          document.querySelector("#top").offsetHeight,
+          document.querySelector("#siteHeader").offsetHeight,
       ) < 2,
   );
   assert.deepEqual(
@@ -225,7 +227,7 @@ try {
     () =>
       Math.abs(
         document.querySelector("#workflows").getBoundingClientRect().top -
-          document.querySelector("#top").offsetHeight,
+          document.querySelector("#siteHeader").offsetHeight,
       ) < 2,
   );
   await checkProgress();
@@ -235,7 +237,7 @@ try {
     () =>
       Math.abs(
         document.querySelector("#guides").getBoundingClientRect().top -
-          document.querySelector("#top").offsetHeight,
+          document.querySelector("#siteHeader").offsetHeight,
       ) < 2,
   );
   await p
@@ -371,9 +373,21 @@ try {
   await p.fill("#replyTo", "test@example.invalid");
   await p.selectOption("#type", "Restaurant");
   await p.check("#need");
+  await p.evaluate(() => window.failVerification());
+  assert.match(await p.innerText("#feedback"), /verify.*WhatsApp/);
   await p.click("[type=submit]");
   await p.waitForSelector("#fallback");
   assert((await p.getAttribute("#fallback", "href")).includes("Sample"));
+  await p.fill("#business", "Edited");
+  assert.match(await p.getAttribute("#fallback", "href"), /Edited/);
+  await p.evaluate(() => window.verify());
+  assert(await p.isHidden("#fallback"));
+  await p.route("**/api/enquiry", (r) =>
+    r.fulfill({ json: { saved: false, code: "verification" } }),
+  );
+  await p.click("[type=submit]");
+  await p.waitForSelector("#fallback");
+  await p.unroute("**/api/enquiry");
   await p.route("**/api/enquiry", (r) =>
     r.fulfill({ json: { saved: true, emailed: false } }),
   );
@@ -407,12 +421,18 @@ try {
     reducedMotion: "reduce",
   });
   await m.tap(".toggle");
+  await m.keyboard.press("Escape");
+  assert.equal(await m.getAttribute(".toggle", "aria-expanded"), "false");
+  await m.tap(".toggle");
+  await m.touchscreen.tap(12, 650);
+  assert.equal(await m.locator("#nav.open").count(), 0);
+  await m.tap(".toggle");
   await m.evaluate(() => {
     document.activeElement.blur();
     scrollTo(0, 400);
   });
   await m.waitForSelector("#nav.open");
-  assert.equal(await m.locator("#top.nav-hidden").count(), 0);
+  assert.equal(await m.locator("#siteHeader.nav-hidden").count(), 0);
   await m.tap('#nav a[href="/#hero"]');
   await m.waitForFunction(() => scrollY === 0);
   await m.tap('[data-n="2"]');
@@ -477,6 +497,13 @@ try {
   assert.equal(await n.locator("#workflows .node:visible").count(), 40);
   assert.equal(await n.locator(".simulate:visible").count(), 0);
   await n.click("summary");
+  await n.click('footer a[href="#top"]');
+  // Poll from Node because in-page timers are disabled along with JavaScript.
+  await n.waitForURL("**/#top");
+  const deadline = Date.now() + 10000;
+  while ((await n.evaluate(() => scrollY)) && Date.now() < deadline)
+    await n.waitForTimeout(50);
+  assert.equal(await n.evaluate(() => scrollY), 0);
   console.log("no JS");
   await adminCheck(await page({}));
   await checkLinks(p);

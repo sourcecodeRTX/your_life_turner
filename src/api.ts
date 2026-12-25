@@ -121,8 +121,9 @@ api.post("/enquiry", async (c) => {
   // Silent honeypot drop for automated spam bots
   if (typeof d?.website === "string" && d.website.trim())
     return c.json({ saved: true, emailed: false, visitorEmailed: false });
+  const unavailable = { saved: false, code: "verification", error: "Verification unavailable" };
   if (!env.TURNSTILE_SECRET || !env.TURNSTILE_SITE_KEY)
-    return c.json({ saved: false, error: "Verification unavailable" });
+    return c.json(unavailable);
   const ipAddr = c.req.header("cf-connecting-ip") || "local";
   if (env.SESSION_SECRET && env.SESSION_SECRET.length >= 32) {
     const ipKey = await digest(env.SESSION_SECRET, "enq:" + ipAddr);
@@ -172,7 +173,7 @@ api.post("/enquiry", async (c) => {
   data.need = d.need.join(", ");
   const token = d["cf-turnstile-response"];
   if (typeof token !== "string" || !token || token.length > 2048)
-    return c.json({ error: "Please complete verification." }, 400);
+    return c.json({ saved: false, code: "verification", error: "Please complete verification." }, 400);
   const body = new URLSearchParams({
     secret: env.TURNSTILE_SECRET,
     response: token,
@@ -189,13 +190,13 @@ api.post("/enquiry", async (c) => {
       },
     );
     if (!check.ok)
-      return c.json({ saved: false, error: "Verification unavailable" }, 503);
+      return c.json(unavailable, 503);
     verified = !!((await check.json()) as any).success;
   } catch {
-    return c.json({ saved: false, error: "Verification unavailable" }, 503);
+    return c.json(unavailable, 503);
   }
   if (!verified)
-    return c.json({ error: "Please complete verification again." }, 400);
+    return c.json({ saved: false, code: "verification", error: "Please complete verification again." }, 400);
   const { source, ...rest } = data;
   const created = Date.now();
   await env.DB.prepare(

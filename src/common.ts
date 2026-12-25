@@ -204,7 +204,8 @@ export const talk = (
 ) => html`<a class="btn" href="${wa(s, message)}">${i("wa", 23)}${label}</a>`;
 export const progress = html`<div id="progress" aria-hidden="true"></div>`;
 export const head = () =>
-  html`<header id="top">
+  html`<div id="top" aria-hidden="true"></div>
+  <header id="siteHeader">
     <div class="wrap bar">
       ${logo}
       <nav id="nav">${links()}</nav>
@@ -222,20 +223,20 @@ export const head = () =>
 export const foot = (s: Site) =>
   html`<footer>
     <div class="wrap">
-      <div class="bar">
+      <div class="footerTop">
         ${logo}
         <nav class="footerConnect" aria-label="Connect and contact">
           ${s.instagram ? html`<a class="footerPill" href="${s.instagram}" target="_blank" rel="noopener">${instagramIcon}<span>Instagram</span></a>` : ""}
           ${s.youtube ? html`<a class="footerPill" href="${s.youtube}" target="_blank" rel="noopener">${youtubeIcon}<span>YouTube</span></a>` : ""}
           ${s.facebook ? html`<a class="footerPill" href="${s.facebook}" target="_blank" rel="noopener"><span>Facebook</span></a>` : ""}
-          ${s.email ? html`<a class="footerPill" href="mailto:${s.email}">${i("Mail", 18)}<span>${s.email}</span></a>` : ""}
+          ${s.email ? html`<a class="footerPill" href="mailto:${s.email}">${i("Mail", 18)}<span>Email</span></a>` : ""}
           <a class="footerPill" href="${wa(s)}" target="_blank" rel="noopener">${i("wa", 18)}<span>WhatsApp</span></a>
         </nav>
         <a class="btn" href="#top" aria-label="Return to top"
           >${i("ArrowUp")}</a
         >
       </div>
-      <div class="socials footerBottom">
+      <div class="footerBottom">
         <span
           >© ${new Date().getFullYear()} ${s.name}${s.location ? " · " + s.location : ""}</span
         >
