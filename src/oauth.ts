@@ -1,3 +1,4 @@
+import { theme } from "./assets";
 import { Buffer } from "node:buffer";
 import { Hono, type Context } from "hono";
 import { html } from "hono/html";
@@ -255,7 +256,7 @@ oauth.on(["GET", "POST"], "/oauth/authorize", async (c) => {
           <meta charset="utf-8" />
           <meta name="viewport" content="width=device-width,initial-scale=1" />
           <title>Connect Your Life Turner</title>
-          <link rel="stylesheet" href="/theme.css" />
+          <link rel="stylesheet" href="${theme}" />
         </head>
         <body id="admin">
           <main class="wrap">

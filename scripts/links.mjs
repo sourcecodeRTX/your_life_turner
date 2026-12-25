@@ -88,7 +88,14 @@ export async function checkLinks(page) {
       .length,
     6,
   );
-  assert.equal([...paths].filter((p) => p.startsWith("/art2/")).length, 4);
+  const covers = [...paths].filter(
+    (p) => p.startsWith("/art2/") && p.endsWith(".jpg"),
+  );
+  assert.equal(covers.length, 4);
+  for (const cover of covers) {
+    assert(paths.has(cover.replace(".jpg", ".webp")));
+    assert(paths.has(cover.replace(".jpg", "-480.webp")));
+  }
   assert(
     ![...paths].some((p) => p.includes("?lang=") || p.startsWith("/examples/")),
   );

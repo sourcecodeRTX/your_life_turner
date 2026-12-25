@@ -228,6 +228,7 @@ reduced.addEventListener("change", updatePlayback);
 if (reduced.matches) updatePlayback();
 
 for (const flow of flows) {
+  const canvas = $(".canvas", flow);
   const nodes = all<HTMLButtonElement>(".node", flow);
   const simulate = $(".simulate", flow);
   const label = $("span", simulate);
@@ -247,6 +248,7 @@ for (const flow of flows) {
   function stop() {
     clearTimeout(timeout);
     stopSimulation = undefined;
+    canvas.classList.remove("running");
     simulate.classList.remove("running");
     label.textContent = "Simulate flow";
     inspect(-1);
@@ -260,27 +262,31 @@ for (const flow of flows) {
     );
   }
   nodes.forEach((node, index) => {
-    node.disabled = false;
+    if (node === document.activeElement) inspect(index);
     node.onclick = () => {
       stopSimulation?.();
       inspect(index);
     };
   });
+  canvas.classList.add("ready");
   simulate.onclick = () => {
     if (stopSimulation) return stopSimulation();
     if (reduced.matches) return inspect((current + 1) % nodes.length);
     stopSimulation = stop;
+    canvas.classList.add("running");
     simulate.classList.add("running");
     label.textContent = "Stop demo";
     advance(0);
   };
 }
 const modes = all<HTMLInputElement>(".modes input");
+function selectMode(mode: string) {
+  stopSimulation?.();
+  for (const flow of flows) flow.hidden = flow.dataset.mode !== mode;
+}
+selectMode(modes.find((radio) => radio.checked)?.value ?? "n8n");
 for (const radio of modes) {
-  radio.onchange = () => {
-    stopSimulation?.();
-    for (const flow of flows) flow.hidden = flow.dataset.mode !== radio.value;
-  };
+  radio.onchange = () => selectMode(radio.value);
   radio.onkeydown = (event) => {
     if (event.key !== "Home" && event.key !== "End") return;
     event.preventDefault();
@@ -292,7 +298,10 @@ for (const radio of modes) {
 for (const link of all("[data-need]"))
   link.onclick = () => {
     for (const checkbox of all<HTMLInputElement>('[name="need"]'))
-      if (checkbox.value === link.dataset.need) checkbox.checked = true;
+      if (checkbox.value === link.dataset.need) {
+        checkbox.checked = true;
+        checkbox.dispatchEvent(new Event("input", { bubbles: true }));
+      }
   };
 const tabs = all("[role=tab]");
 tabs.forEach((t, k) => {

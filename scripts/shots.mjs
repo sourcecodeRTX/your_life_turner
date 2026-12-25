@@ -1,3 +1,4 @@
+import { mockTurnstile } from "./turnstile-fixture.mjs";
 import { chromium } from "playwright-core";
 import { mkdirSync } from "node:fs";
 const errors = [];
@@ -19,6 +20,12 @@ for (let [width, height] of [
     viewport: { width, height },
     reducedMotion: "reduce",
   });
+  await mockTurnstile(p);
+  // Keep layout sweeps independent of analytics traffic. check.mjs loads GTM.
+  await p.route("https://www.googletagmanager.com/gtm.js?*", (route) =>
+    route.fulfill({ contentType: "application/javascript", body: "" }),
+  );
+
   p.on("pageerror", (e) => errors.push(e.message));
   p.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   p.on("response", (r) => {
@@ -26,6 +33,14 @@ for (let [width, height] of [
   });
   await p.goto("http://localhost:3000");
   await p.evaluate(() => document.fonts.ready);
+  if (
+    await p
+      .locator("footer a")
+      .evaluateAll((links) =>
+        links.some((link) => link.getBoundingClientRect().height < 44),
+      )
+  )
+    errors.push(["footer tap target", width]);
   const path = "work/shots/" + width + "/";
   mkdirSync(path, { recursive: true });
   for (const el of await p.locator("main>section,footer").all()) {
@@ -78,6 +93,10 @@ for (let [width, height] of [
     scrollTo(0, 0);
   });
   for (const route of [
+    "/privacy-policy",
+    "/terms-and-conditions",
+    "/about",
+    "/contact",
     "/menu",
     "/blog",
     "/blog/claude-video",
@@ -93,6 +112,22 @@ for (let [width, height] of [
       await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)
     )
       errors.push(["overflow", route, width]);
+    if (route === "/privacy-policy" || route === "/terms-and-conditions") {
+      for (const selector of [
+        ".centeredHead",
+        ".legalProse",
+        ".proseOpen",
+        ".openGrid.twoCol",
+      ]) {
+        const rect = await p.locator(selector).boundingBox();
+        if (
+          !rect ||
+          Math.abs(rect.x * 2 + rect.width - width) > 1 ||
+          Math.abs(rect.width - Math.min(width * 0.9, 840)) > 1
+        )
+          errors.push(["legal layout", route, width, selector, rect]);
+      }
+    }
     if ([390, 1440].includes(width)) {
       await p.evaluate(() =>
         Promise.all(
@@ -103,7 +138,7 @@ for (let [width, height] of [
         ),
       );
       await p.screenshot({
-        path: path + route.split("/").pop() + ".png",
+        path: path + "page-" + route.split("/").pop() + ".png",
         fullPage: true,
       });
     }

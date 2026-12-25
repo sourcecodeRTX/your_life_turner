@@ -747,7 +747,7 @@ function editor(original?: Post) {
     if (!sync()) return;
     frame.width = "1280";
     frame.srcdoc =
-      '<!doctype html><html lang="en"><head><link rel="stylesheet" href="/theme.css"></head><body>' +
+      `<!doctype html><html lang="en"><head>${$('link[rel="stylesheet"]').outerHTML}</head><body>` +
       (await api("preview", { post })) +
       "</body></html>";
     preview.showModal();

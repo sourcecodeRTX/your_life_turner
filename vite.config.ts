@@ -1,6 +1,7 @@
 import { defineConfig } from "vite";
 export default defineConfig({
   build: {
+    manifest: true,
     rollupOptions: {
       input: [
         "src/home.ts",
@@ -9,10 +10,6 @@ export default defineConfig({
         "src/blog.ts",
         "src/theme.css",
       ],
-      output: {
-        entryFileNames: "[name].js",
-        assetFileNames: "[name][extname]",
-      },
     },
   },
 });

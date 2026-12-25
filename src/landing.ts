@@ -334,7 +334,7 @@ function flow(k: number, mode: "n8n" | "native") {
       ${steps.map(
         ([icon, label, detail], j) =>
           html` ${j ? html`<span class="wire" aria-hidden="true"></span>` : ""}
-            <button type="button" class="node" data-detail="${detail}" disabled>
+            <button type="button" class="node" data-detail="${detail}">
               <small>0${j + 1}</small>
               <strong>${i(icon, 23)} ${label}</strong>
               ${samples[layout][j]}
@@ -357,11 +357,11 @@ function flow(k: number, mode: "n8n" | "native") {
     </div>`;
 }
 const services = [
-  "Websites",
-  "AI Automation",
-  "AI Assistants",
-  "Business Software",
-  "Digital Identity & Support",
+  ["websites", "Websites"],
+  ["ai-automation", "AI Automation"],
+  ["ai-assistants", "AI Assistants"],
+  ["business-software", "Business Software"],
+  ["digital-identity", "Digital Identity & Support"],
 ];
 const visuals = [
   html`<div class="sample preview">
@@ -459,7 +459,12 @@ export function landing(
   return html`${hero(s, actions, slugs)}
     <div class="band">
       <div class="wrap">
-        ${["Websites", "AI Automation", "Business Software", "Free Guides"].map((a, k) => html`${k ? i("Sparkle", 22) : ""}<a href="${k === 3 ? "/blog" : "#services"}">${i((["CodeXml", "Workflow", "PanelsTopLeft", "BookOpen"] as const)[k], 30)}${a}</a>`)}
+        ${([
+          ["Websites", "CodeXml", "#websites"],
+          ["AI Automation", "Workflow", "#workflows"],
+          ["Business Software", "PanelsTopLeft", "#business-software"],
+          ["Free Guides", "BookOpen", "#guides"],
+        ] as const).map(([name, icon, href], k) => html`${k ? i("Sparkle", 22) : ""}<a href="${href}">${i(icon, 30)}${name}</a>`)}
       </div>
     </div>
     <section id="transformation">
@@ -527,8 +532,8 @@ export function landing(
         <h2>Skill-less → <span class="flip">Skillful.</span></h2>
         <div class="services">
           ${services.map(
-            (n, k) =>
-              html`<article class="card">
+            ([id, n], k) =>
+              html`<article class="card" id="${id}" tabindex="-1">
                 <div class="visual gridpaper">${visuals[k]}</div>
                 <div class="pad">
                   <h3>${n}</h3>
@@ -708,9 +713,7 @@ export function enquiryForm(s: Site, key: string) {
     ${
       key
         ? html`<div
-            class="cf-turnstile"
             data-sitekey="${key}"
-            data-size="flexible"
             data-lazy-turnstile="1"
           ></div>`
         : ""

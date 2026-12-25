@@ -1,3 +1,4 @@
+import { theme, scriptUrl, preloadFonts } from "./assets";
 import { mcp } from "./mcp";
 import { serveMedia } from "./media";
 import { Hono } from "hono";
@@ -69,7 +70,7 @@ app.get("/admin", async (c) => {
           <meta name="robots" content="noindex,nofollow" />
           <title>Owner dashboard | Your Life Turner</title>
           <link rel="icon" href="/mark.svg" />
-          <link rel="stylesheet" href="/theme.css" />
+          <link rel="stylesheet" href="${theme}" />
         </head>
         <body id="admin">
           ${progress}
@@ -83,7 +84,7 @@ app.get("/admin", async (c) => {
             <div id="notice" role="status"></div>
             <div id="adminApp"></div>
           </main>
-          <script type="module" src="/admin.js"></script>
+          <script type="module" src="${scriptUrl("admin")}"></script>
         </body>
       </html>`,
   );
@@ -193,7 +194,7 @@ app.get("*", async (c) => {
     description =
       "Fast mobile-first websites, WhatsApp booking & n8n automation, AI assistants, and free step-by-step guides for local businesses in India.",
     body,
-    script = "base";
+    script: "base" | "home" | "blog" = "base";
   if (path === "/") {
     if (!s.featuredReel) {
       const exists = async (file: string) => {
@@ -358,6 +359,7 @@ app.get("*", async (c) => {
   ];
   const gaId = (c.env.GA_MEASUREMENT_ID || s.gaMeasurementId || "").trim();
   const gaAllowed = /^G-[A-Z0-9]+$/.test(gaId);
+  c.header("Cache-Control", "no-store");
   const cspNonce = crypto.randomUUID().replaceAll("-", "");
   c.header(
     "Content-Security-Policy",
@@ -399,20 +401,13 @@ app.get("*", async (c) => {
           <meta name="description" content="${description}" />
           <link rel="canonical" href="${canonical}" />
           <link rel="icon" href="/mark.svg" />
-          <link
+          ${preloadFonts.map((file) => html`<link
             rel="preload"
             as="font"
             type="font/woff2"
-            href="/bricolage-grotesque-latin-wght-normal.woff2"
+            href="/${file}"
             crossorigin
-          />
-          <link
-            rel="preload"
-            as="font"
-            type="font/woff2"
-            href="/dm-sans-latin-wght-normal.woff2"
-            crossorigin
-          />
+          />`)}
           ${
             path === "/"
               ? html`<link
@@ -425,7 +420,7 @@ app.get("*", async (c) => {
                 />`
               : ""
           }
-          <link rel="stylesheet" href="/theme.css" />
+          <link rel="stylesheet" href="${theme}" />
           <meta property="og:site_name" content="${s.name}" />
           <meta property="og:locale" content="en_IN" />
           <meta property="og:title" content="${title}" />
@@ -453,7 +448,7 @@ app.get("*", async (c) => {
           ${progress} ${head()}
           <main>${body}</main>
           ${foot(s)}
-          <script type="module" src="/${script}.js"></script>
+          <script type="module" src="${scriptUrl(script)}"></script>
           <noscript
             ><style>
               .blur {
