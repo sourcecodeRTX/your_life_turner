@@ -117,6 +117,7 @@ app.get("*", async (c) => {
         "Disallow: /oauth/",
         "Disallow: /mcp",
         "Sitemap: " + origin + "/sitemap.xml",
+        "Sitemap: " + origin + "/sitemap-index.xml",
       ].join("\n"),
     );
   const list = await posts(db);
@@ -152,7 +153,7 @@ app.get("*", async (c) => {
         "Cache-Control": "public, max-age=3600",
       },
     });
-  if (path === "/sitemap.xml") {
+  if (path === "/sitemap.xml" || path === "/sitemap-0.xml") {
     const staticPages = [
       ["/", "1.0"],
       ["/about", "0.8"],
@@ -163,9 +164,17 @@ app.get("*", async (c) => {
       ["/terms-and-conditions", "0.3"],
     ] as const;
     return xml(
-      html`<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
-        >${staticPages.map(([p, prio]) => html`<url><loc>${origin + p}</loc><priority>${prio}</priority></url>`)}${list.map((p) => html`<url><loc>${origin + "/blog/" + p.slug}</loc><lastmod>${new Date(p.updated || p.publish || Date.now()).toISOString().slice(0, 10)}</lastmod><priority>0.7</priority></url>`)}</urlset
-      >`,
+      html`<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${staticPages.map(([p, prio]) => html`<url><loc>${origin + p}</loc><priority>${prio}</priority></url>`)}${list.map((p) => html`<url><loc>${origin + "/blog/" + p.slug}</loc><lastmod>${new Date(p.updated || p.publish || Date.now()).toISOString().slice(0, 10)}</lastmod><priority>0.7</priority></url>`)}</urlset>`,
+    );
+  }
+  if (path === "/sitemap-index.xml") {
+    const latest = list.reduce(
+      (max, p) => Math.max(max, p.updated || p.publish || 0),
+      0,
+    );
+    const lastmod = new Date(latest || Date.now()).toISOString().slice(0, 10);
+    return xml(
+      html`<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>${origin + "/sitemap-0.xml"}</loc><lastmod>${lastmod}</lastmod></sitemap></sitemapindex>`,
     );
   }
   if (path === "/blog/feed.xml")
@@ -349,17 +358,18 @@ app.get("*", async (c) => {
   ];
   const gaId = (c.env.GA_MEASUREMENT_ID || s.gaMeasurementId || "").trim();
   const gaAllowed = /^G-[A-Z0-9]+$/.test(gaId);
+  const cspNonce = crypto.randomUUID().replaceAll("-", "");
   c.header(
     "Content-Security-Policy",
     [
       "default-src 'self'",
-      `script-src 'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com${gaAllowed ? " https://www.googletagmanager.com" : ""}`,
+      `script-src 'self' 'nonce-${cspNonce}' https://challenges.cloudflare.com https://static.cloudflareinsights.com https://www.googletagmanager.com https://tagmanager.google.com`,
       "style-src 'self' 'unsafe-inline'",
-      `img-src 'self' data: https:${gaAllowed ? " https://www.google-analytics.com" : ""}`,
+      "img-src 'self' data: https:",
       "media-src 'self' https:",
       "font-src 'self' data:",
-      `connect-src 'self' https://challenges.cloudflare.com https://cloudflareinsights.com${gaAllowed ? " https://www.google-analytics.com https://region1.google-analytics.com" : ""}`,
-      "frame-src https://challenges.cloudflare.com",
+      "connect-src 'self' https://challenges.cloudflare.com https://cloudflareinsights.com https://www.googletagmanager.com https://www.google-analytics.com https://*.google-analytics.com https://analytics.google.com https://*.analytics.google.com https://stats.g.doubleclick.net",
+      "frame-src https://challenges.cloudflare.com https://www.googletagmanager.com https://tagmanager.google.com",
       "frame-ancestors 'none'",
       "base-uri 'self'",
       "form-action 'self'",
@@ -369,6 +379,16 @@ app.get("*", async (c) => {
     html`<!doctype html>
       <html lang="en">
         <head>
+          <script
+            async
+            nonce="${cspNonce}"
+            src="https://www.googletagmanager.com/gtm.js?id=GTM-PKSV9RGW"
+          ></script>
+          <script nonce="${cspNonce}">
+            window.dataLayer = window.dataLayer || [];
+            function gtag(){dataLayer.push(arguments);}
+            gtag('js', new Date());
+          </script>
           <meta charset="utf-8" />
           <meta
             name="viewport"

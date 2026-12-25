@@ -132,8 +132,7 @@ function track() {
 function loadGA() {
   const gaId = document.body.dataset.gaId;
   if (!gaId || !/^G-[A-Z0-9]+$/.test(gaId)) return;
-  if (document.querySelector('script[src*="googletagmanager.com/gtag/js"]'))
-    return;
+  if (document.querySelector('script[src*="googletagmanager.com/"]')) return;
   const w = window as any;
   w.dataLayer = w.dataLayer || [];
   function gtag(..._args: unknown[]) {

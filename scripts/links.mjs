@@ -13,6 +13,8 @@ export async function checkLinks(page) {
     "/blog",
     "/blog/feed.xml",
     "/sitemap.xml",
+    "/sitemap-index.xml",
+    "/sitemap-0.xml",
   ]);
   assert.equal((await page.request.get("/resources")).status(), 404);
   for (const path of ["", "/table", "/feed.xml", "/table/setup.txt"]) {
@@ -23,11 +25,16 @@ export async function checkLinks(page) {
       origin + "/blog" + path,
     );
   }
-  for (const path of ["/blog/feed.xml", "/sitemap.xml"]) {
+  for (const path of ["/blog/feed.xml", "/sitemap.xml", "/sitemap-0.xml"]) {
     const text = await (await page.request.get(path)).text();
     assert.match(text, /\/blog\/table/);
     assert.doesNotMatch(text, /\/(resources|journal)/);
   }
+  const sitemapIndex = await (
+    await page.request.get("/sitemap-index.xml")
+  ).text();
+  assert.match(sitemapIndex, /<sitemapindex/);
+  assert.match(sitemapIndex, /\/sitemap-0\.xml/);
   const anchors = [];
   const ids = new Map();
   let checked = 0;
