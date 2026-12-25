@@ -1,13 +1,13 @@
-import { $ } from "./base";
-
 const form = document.querySelector<HTMLFormElement>(
   'form[action="/api/enquiry"]',
 );
 
 if (form) {
-  const feedback = $<HTMLElement>("#feedback", form);
-  const fallback = $<HTMLAnchorElement>("#fallback", form);
-  const send = $<HTMLButtonElement>("[type=submit]", form);
+  const q = <T extends HTMLElement = HTMLElement>(sel: string) =>
+    form.querySelector<T>(sel)!;
+  const feedback = q<HTMLElement>("#feedback");
+  const fallback = q<HTMLAnchorElement>("#fallback");
+  const send = q<HTMLButtonElement>("[type=submit]");
   const widget = form.querySelector<HTMLElement>("[data-lazy-turnstile]");
 
   let turnstileLoaded = false;
@@ -94,7 +94,7 @@ if (form) {
     fallback.hidden = true;
     feedback.textContent = "";
     for (const name of ["name", "contact", "business", "type", "need"]) {
-      const field = $(name === "contact" ? "#replyTo" : "#" + name, form);
+      const field = q(name === "contact" ? "#replyTo" : "#" + name);
       const v = String(data[name]).trim();
       const msg = !v
         ? "Please complete this field."
@@ -102,7 +102,7 @@ if (form) {
             !/^(?:[^\s@]+@[^\s@]+\.[^\s@]+|\+?[\d() .-]{7,24})$/.test(v)
           ? "Enter a valid phone or email."
           : "";
-      $("#err" + name, form).textContent = msg;
+      q("#err" + name).textContent = msg;
       field.setAttribute("aria-invalid", String(!!msg));
       if (msg && !errors++) field.focus();
     }

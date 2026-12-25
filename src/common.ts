@@ -224,30 +224,24 @@ export const foot = (s: Site) =>
     <div class="wrap">
       <div class="bar">
         ${logo}
-        <nav aria-label="Footer navigation">${links()}</nav>
+        <nav class="footerConnect" aria-label="Connect and contact">
+          ${s.instagram ? html`<a class="footerPill" href="${s.instagram}" target="_blank" rel="noopener">${instagramIcon}<span>Instagram</span></a>` : ""}
+          ${s.youtube ? html`<a class="footerPill" href="${s.youtube}" target="_blank" rel="noopener">${youtubeIcon}<span>YouTube</span></a>` : ""}
+          ${s.facebook ? html`<a class="footerPill" href="${s.facebook}" target="_blank" rel="noopener"><span>Facebook</span></a>` : ""}
+          ${s.email ? html`<a class="footerPill" href="mailto:${s.email}">${i("Mail", 18)}<span>${s.email}</span></a>` : ""}
+          <a class="footerPill" href="${wa(s)}" target="_blank" rel="noopener">${i("wa", 18)}<span>WhatsApp</span></a>
+        </nav>
         <a class="btn" href="#top" aria-label="Return to top"
           >${i("ArrowUp")}</a
         >
       </div>
-      <div class="footerLegal" aria-label="Important pages">
-        <span class="footerLabel">Important</span>
-        <div class="footerLinks">${importantLinks()}</div>
-      </div>
-      <div class="socials">
+      <div class="socials footerBottom">
         <span
           >© ${new Date().getFullYear()} ${s.name}${s.location ? " · " + s.location : ""}</span
-        >${(
-          ["instagram", "youtube", "facebook", "email"] as const
-        ).map((n, k) => {
-          const label = ["Instagram", "YouTube", "Facebook", "Email"][k];
-          return s[n]
-            ? html`<a
-                href="${n === "email" ? "mailto:" + s.email : s[n]}"
-                ${n === "email" ? "" : html`target="_blank" rel="noopener"`}
-                >${n === "instagram" ? instagramIcon : n === "youtube" ? youtubeIcon : n === "email" ? i("Mail", 18) : ""}${n === "email" ? s.email : label}</a
-              >`
-            : "";
-        })}<a href="${wa(s)}" target="_blank" rel="noopener">${i("wa", 18)}WhatsApp</a>
+        >
+        <nav class="footerLegalLinks" aria-label="Important pages">
+          ${importantLinks()}
+        </nav>
       </div>
     </div>
   </footer>`;
