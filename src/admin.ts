@@ -526,12 +526,14 @@ function editor(original?: Post) {
         ["italic", "Italic", "I"],
         ["heading", "Heading"],
         ["bullet", "Bullet list", "• List"],
+        ["justify", "Justify paragraph", "Justify"],
+        ["justifyAll", "Justify entire article", "Justify all"],
         ["link", "Link"],
         ["image", "Insert image", "Image"],
       ]
         .map(
           ([id, label, short]) =>
-            `<button id="${id}" aria-label="${label}" title="${label}">${short || label}</button>`,
+            `<button type="button" id="${id}" aria-label="${label}" title="${label}">${short || label}</button>`,
         )
         .join("")}
       <input hidden type="file" id="inlineFile" accept="${accept.image}">

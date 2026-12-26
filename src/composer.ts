@@ -1,4 +1,10 @@
-import { Schema, type DOMOutputSpec, type Node } from "prosemirror-model";
+import {
+  Fragment,
+  Schema,
+  Slice,
+  type DOMOutputSpec,
+  type Node,
+} from "prosemirror-model";
 import {
   NodeSelection,
   TextSelection,
@@ -8,7 +14,12 @@ import {
 import { EditorView } from "prosemirror-view";
 import { undo, redo, history } from "prosemirror-history";
 import { keymap } from "prosemirror-keymap";
-import { baseKeymap, setBlockType, toggleMark } from "prosemirror-commands";
+import {
+  baseKeymap,
+  setBlockType,
+  splitBlockAs,
+  toggleMark,
+} from "prosemirror-commands";
 import type { Block, Run } from "./data";
 import { https, posterKey, videoUrl } from "./media";
 
@@ -26,26 +37,52 @@ function embedDOM(b: Block): DOMOutputSpec {
   if (b.detail) children.push(["div", b.detail]);
   return ["figure", { class: "embed" }, ...children];
 }
+
+function alignAttr(el: HTMLElement | string) {
+  if (typeof el === "string") return { align: null };
+  return {
+    align:
+      el.classList.contains("justify") || el.style.textAlign === "justify"
+        ? "justify"
+        : null,
+  };
+}
+
 const schema = new Schema({
   nodes: {
     doc: { content: "block+" },
     paragraph: {
       group: "block",
       content: "text*",
-      toDOM: () => ["p", 0],
-      parseDOM: [{ tag: "p" }],
+      attrs: { align: { default: null } },
+      toDOM: (n) => [
+        "p",
+        n.attrs.align === "justify" ? { class: "justify" } : {},
+        0,
+      ],
+      parseDOM: [{ tag: "p", getAttrs: alignAttr }],
     },
     heading: {
       group: "block",
       content: "text*",
       toDOM: () => ["h2", 0],
-      parseDOM: [{ tag: "h2" }],
+      parseDOM: [{ tag: "h1" }, { tag: "h2" }, { tag: "h3" }, { tag: "h4" }],
     },
     bullet: {
       group: "block",
       content: "text*",
-      toDOM: () => ["div", { class: "bullet" }, 0],
-      parseDOM: [{ tag: "li" }, { tag: "div.bullet" }],
+      attrs: { align: { default: null } },
+      toDOM: (n) => [
+        "div",
+        {
+          class: n.attrs.align === "justify" ? "bullet justify" : "bullet",
+        },
+        0,
+      ],
+      parseDOM: [
+        { tag: "li", getAttrs: alignAttr },
+        { tag: "div.bullet", getAttrs: alignAttr },
+      ],
     },
     prompt: {
       group: "block",
@@ -65,7 +102,17 @@ const schema = new Schema({
   marks: {
     bold: {
       toDOM: () => ["strong", 0],
-      parseDOM: [{ tag: "strong" }, { tag: "b" }],
+      parseDOM: [
+        { tag: "strong" },
+        {
+          tag: "b",
+          getAttrs: (el) =>
+            typeof el !== "string" &&
+            (el.style.fontWeight === "normal" || el.style.fontWeight === "400")
+              ? false
+              : null,
+        },
+      ],
     },
     italic: { toDOM: () => ["em", 0], parseDOM: [{ tag: "em" }, { tag: "i" }] },
     link: {
@@ -76,6 +123,7 @@ const schema = new Schema({
         {
           tag: "a[href]",
           getAttrs: (el) => {
+            if (typeof el === "string") return false;
             const href = https(el.getAttribute("href") || "");
             return href ? { href } : false;
           },
@@ -85,13 +133,94 @@ const schema = new Schema({
   },
 });
 const { nodes, marks } = schema;
+
+const plainBulletLine = /^[\s\u00a0]*(?:[•◦▪‣⁃]|[-*])[\s\u00a0]+(.+)$/;
+const htmlBulletGlyph = /^[\s\u00a0]*(?:[•◦▪‣⁃·]|[-*][\s\u00a0]+)[\s\u00a0]*/;
+const standaloneBulletGlyph = /^[\s\u00a0]*[•◦▪‣⁃·][\s\u00a0]*$/;
+
+function cleanPastedHTML(raw: string) {
+  const doc = new window.DOMParser().parseFromString(raw, "text/html");
+  for (const bad of doc.querySelectorAll("script,style,meta,link")) bad.remove();
+
+  // Convert Docs/Word pseudo-list paragraphs into semantic <li> before normalizing.
+  for (const el of doc.querySelectorAll(
+    '[role="listitem"], p[class*="MsoListParagraph"], div[class*="MsoListParagraph"]',
+  )) {
+    const li = doc.createElement("li");
+    while (el.firstChild) li.appendChild(el.firstChild);
+    el.replaceWith(li);
+  }
+
+  // Flatten nested lists in document order so nested items never split parent bullets.
+  let nested = doc.querySelector("li ul, li ol");
+  while (nested) {
+    const parentLi = nested.closest("li");
+    const hostList = parentLi?.parentElement;
+    if (!parentLi || !hostList) break;
+    const items = [...nested.children].filter((c) => c.tagName === "LI");
+    nested.remove();
+    let anchor: ChildNode = parentLi;
+    for (const item of items) {
+      hostList.insertBefore(item, anchor.nextSibling);
+      anchor = item;
+    }
+    nested = doc.querySelector("li ul, li ol");
+  }
+
+  // Unwrap <p>/<div>/<h*> inside <li> so DOMParser doesn't emit an empty bullet above a paragraph.
+  for (const li of [...doc.querySelectorAll("li")]) {
+    for (const wrap of [
+      ...li.querySelectorAll("p, div, h1, h2, h3, h4, h5, h6, blockquote"),
+    ]) {
+      const parent = wrap.parentNode;
+      if (!parent) continue;
+      const prev = wrap.previousSibling;
+      const hasPrev =
+        prev &&
+        ((prev.nodeType === 3 && !!prev.nodeValue?.trim()) ||
+          (prev.nodeType === 1 && !(prev as Element).matches("br")));
+      if (hasPrev && wrap.textContent?.trim()) {
+        parent.insertBefore(doc.createTextNode(" "), wrap);
+      }
+      while (wrap.firstChild) parent.insertBefore(wrap.firstChild, wrap);
+      wrap.remove();
+    }
+
+    const walker = doc.createTreeWalker(li, NodeFilter.SHOW_TEXT);
+    const first = walker.nextNode() as Text | null;
+    if (first?.nodeValue) {
+      if (standaloneBulletGlyph.test(first.nodeValue)) {
+        const next = walker.nextNode() as Text | null;
+        first.remove();
+        if (next?.nodeValue) {
+          next.nodeValue = next.nodeValue.replace(/^[\s\u00a0]+/, "");
+        }
+      } else {
+        first.nodeValue = first.nodeValue.replace(htmlBulletGlyph, "");
+      }
+    }
+    if (!li.textContent?.replace(/[\s\u00a0]+/g, "")) li.remove();
+  }
+
+  for (const list of doc.querySelectorAll("ul, ol")) {
+    for (const child of [...list.childNodes]) {
+      if (child.nodeType === 3 && !child.nodeValue?.trim()) child.remove();
+    }
+  }
+  return doc.body.innerHTML;
+}
+
 function read(b: Block) {
   if (!["paragraph", "heading", "bullet", "prompt"].includes(b.type))
     return nodes.embed.create({ block: b });
   const runs: Run[] = b.runs || [{ text: b.text }];
+  const attrs =
+    b.type === "paragraph" || b.type === "bullet"
+      ? { align: b.align === "justify" ? "justify" : null }
+      : null;
   return schema.node(
     b.type,
-    null,
+    attrs,
     runs
       .filter((r) => r.text)
       .map((r) => {
@@ -104,11 +233,18 @@ function read(b: Block) {
       }),
   );
 }
+
 function write(doc: Node) {
   const blocks: Block[] = [];
   doc.forEach((n) => {
     if (n.type === nodes.embed) return blocks.push(n.attrs.block);
     const block: Block = { type: n.type.name, text: n.textContent };
+    if (
+      (n.type === nodes.paragraph || n.type === nodes.bullet) &&
+      n.attrs.align === "justify"
+    ) {
+      block.align = "justify";
+    }
     const runs: Run[] = [];
     n.forEach((child) => {
       const run: Run = { text: child.textContent };
@@ -124,6 +260,19 @@ function write(doc: Node) {
   });
   return blocks;
 }
+
+function blockAlignTargets(doc: Node, from: number, to: number) {
+  const targets: Array<{ pos: number; node: Node }> = [];
+  doc.nodesBetween(from, to, (node, pos) => {
+    if (node.type === nodes.paragraph || node.type === nodes.bullet) {
+      targets.push({ pos, node });
+      return false;
+    }
+    return node.type === nodes.doc;
+  });
+  return targets;
+}
+
 export function compose(
   host: HTMLElement,
   blocks: Block[],
@@ -131,6 +280,38 @@ export function compose(
 ) {
   const bold = toggleMark(marks.bold),
     italic = toggleMark(marks.italic);
+
+  function syncToolbar(state: EditorState) {
+    const { selection, storedMarks, doc } = state;
+    for (const key of ["bold", "italic", "heading", "bullet"]) {
+      const on =
+        key === "bold" || key === "italic"
+          ? !!marks[key].isInSet(storedMarks || selection.$from.marks())
+          : selection.$from.parent.type.name === key;
+      document.getElementById(key)?.setAttribute("aria-pressed", String(on));
+    }
+    const selTargets = blockAlignTargets(doc, selection.from, selection.to);
+    const allTargets = blockAlignTargets(doc, 0, doc.content.size);
+    document
+      .getElementById("justify")
+      ?.setAttribute(
+        "aria-pressed",
+        String(
+          selTargets.length > 0 &&
+            selTargets.every((t) => t.node.attrs.align === "justify"),
+        ),
+      );
+    document
+      .getElementById("justifyAll")
+      ?.setAttribute(
+        "aria-pressed",
+        String(
+          allTargets.length > 0 &&
+            allTargets.every((t) => t.node.attrs.align === "justify"),
+        ),
+      );
+  }
+
   const view = new EditorView(host, {
     state: EditorState.create({
       doc: schema.node(
@@ -148,9 +329,35 @@ export function compose(
           "Mod-i": italic,
           Enter: (state, dispatch) => {
             const { $from } = state.selection;
-            if ($from.parent.type !== nodes.bullet || $from.parent.content.size)
-              return false;
-            return setBlockType(nodes.paragraph)(state, dispatch);
+            if ($from.parent.type === nodes.bullet && !$from.parent.content.size) {
+              return setBlockType(nodes.paragraph, {
+                align: $from.parent.attrs.align ?? null,
+              })(state, dispatch);
+            }
+            if (
+              $from.parent.type === nodes.bullet ||
+              $from.parent.type === nodes.paragraph
+            ) {
+              return splitBlockAs((node) => ({
+                type: node.type,
+                attrs: { align: node.attrs.align ?? null },
+              }))(state, dispatch);
+            }
+            return false;
+          },
+          Backspace: (state, dispatch) => {
+            const { $from, empty } = state.selection;
+            if (
+              empty &&
+              $from.parent.type === nodes.bullet &&
+              $from.parentOffset === 0 &&
+              !$from.parent.content.size
+            ) {
+              return setBlockType(nodes.paragraph, {
+                align: $from.parent.attrs.align ?? null,
+              })(state, dispatch);
+            }
+            return false;
           },
         }),
         keymap(baseKeymap),
@@ -161,31 +368,174 @@ export function compose(
       "aria-multiline": "true",
       "aria-label": "Article body",
     },
+    transformPastedHTML: (html) => cleanPastedHTML(html),
+    clipboardTextParser: (text, $context) => {
+      const lines = text.replace(/\r\n?/g, "\n").split("\n");
+      const activeMarks = $context.marks();
+      const align =
+        $context.parent.attrs.align === "justify" ? "justify" : null;
+      if (lines.length === 1) {
+        const line = lines[0];
+        if (!line) return Slice.empty;
+        const bulletMatch =
+          $context.parent.content.size === 0 && plainBulletLine.exec(line);
+        if (bulletMatch) {
+          return new Slice(
+            Fragment.from(
+              nodes.bullet.create(
+                { align },
+                schema.text(bulletMatch[1].trimStart(), activeMarks),
+              ),
+            ),
+            0,
+            0,
+          );
+        }
+        return new Slice(
+          Fragment.from(
+            nodes.paragraph.create({ align }, schema.text(line, activeMarks)),
+          ),
+          1,
+          1,
+        );
+      }
+      const parsedBlocks: Node[] = [];
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        const m = plainBulletLine.exec(line);
+        if (m) {
+          parsedBlocks.push(
+            nodes.bullet.create(
+              { align },
+              schema.text(m[1].trimStart(), activeMarks),
+            ),
+          );
+        } else {
+          parsedBlocks.push(
+            nodes.paragraph.create({ align }, schema.text(line, activeMarks)),
+          );
+        }
+      }
+      if (!parsedBlocks.length) return Slice.empty;
+      const openStart = parsedBlocks[0].type === nodes.paragraph ? 1 : 0;
+      const openEnd =
+        parsedBlocks.at(-1)!.type === nodes.paragraph ? 1 : 0;
+      return new Slice(Fragment.from(parsedBlocks), openStart, openEnd);
+    },
+    handlePaste(view, _event, slice) {
+      const { state } = view;
+      const { $from, $to } = state.selection;
+      const first = slice.content.firstChild;
+      if (!first || !$from.sameParent($to)) return false;
+
+      const emptyCurrent =
+        $from.parent.content.size === 0 &&
+        ($from.parent.type === nodes.paragraph ||
+          $from.parent.type === nodes.bullet);
+      const inheritAlign =
+        $from.parent.attrs.align === "justify" ? "justify" : null;
+
+      let content = slice.content;
+      if (emptyCurrent && inheritAlign) {
+        const mapped: Node[] = [];
+        content.forEach((child) => {
+          if (
+            (child.type === nodes.paragraph || child.type === nodes.bullet) &&
+            !child.attrs.align
+          ) {
+            mapped.push(
+              child.type.create(
+                { ...child.attrs, align: inheritAlign },
+                child.content,
+                child.marks,
+              ),
+            );
+          } else {
+            mapped.push(child);
+          }
+        });
+        content = Fragment.from(mapped);
+      }
+
+      if (
+        emptyCurrent &&
+        (first.type === nodes.bullet ||
+          first.type === nodes.heading ||
+          content.childCount > 1)
+      ) {
+        const tr = state.tr.replaceRange(
+          $from.before(),
+          $from.after(),
+          new Slice(content, 0, 0),
+        );
+        view.dispatch(tr.scrollIntoView());
+        return true;
+      }
+
+      if (
+        first.type === nodes.bullet &&
+        slice.content.childCount > 1 &&
+        ($from.parent.type === nodes.paragraph ||
+          $from.parent.type === nodes.bullet) &&
+        $from.parentOffset === $from.parent.content.size
+      ) {
+        const tr = state.tr.insert($from.after(), content);
+        const endPos = $from.after() + content.size;
+        tr.setSelection(TextSelection.near(tr.doc.resolve(endPos), -1));
+        view.dispatch(tr.scrollIntoView());
+        return true;
+      }
+      return false;
+    },
     dispatchTransaction(tr) {
       view.updateState(view.state.apply(tr));
       if (tr.docChanged) change(write(view.state.doc));
-      const { selection, storedMarks } = view.state;
-      for (const key of ["bold", "italic", "heading", "bullet"]) {
-        const on =
-          key === "bold" || key === "italic"
-            ? !!marks[key].isInSet(storedMarks || selection.$from.marks())
-            : selection.$from.parent.type.name === key;
-        document.getElementById(key)?.setAttribute("aria-pressed", String(on));
-      }
+      syncToolbar(view.state);
     },
   });
+
+  syncToolbar(view.state);
+
   const run = (fn: Command) => {
     fn(view.state, view.dispatch);
     view.focus();
   };
-  const toggle = (type: "heading" | "bullet") =>
-    run(
-      setBlockType(
-        view.state.selection.$from.parent.type === nodes[type]
-          ? nodes.paragraph
-          : nodes[type],
-      ),
-    );
+  const toggle = (type: "heading" | "bullet") => {
+    const { $from } = view.state.selection;
+    const target =
+      $from.parent.type === nodes[type] ? nodes.paragraph : nodes[type];
+    const attrs =
+      target === nodes.paragraph || target === nodes.bullet
+        ? { align: $from.parent.attrs.align ?? null }
+        : null;
+    run(setBlockType(target, attrs));
+  };
+  const toggleJustify = (all: boolean) => {
+    const { state, dispatch } = view;
+    const { from, to } = state.selection;
+    const targets = all
+      ? blockAlignTargets(state.doc, 0, state.doc.content.size)
+      : blockAlignTargets(state.doc, from, to);
+    if (!targets.length) {
+      view.focus();
+      return;
+    }
+    const nextAlign = targets.every((t) => t.node.attrs.align === "justify")
+      ? null
+      : "justify";
+    const tr = state.tr;
+    for (const t of targets) {
+      if (t.node.attrs.align !== nextAlign) {
+        tr.setNodeMarkup(t.pos, undefined, {
+          ...t.node.attrs,
+          align: nextAlign,
+        });
+      }
+    }
+    if (tr.steps.length) dispatch(tr);
+    view.focus();
+  };
+
   return {
     destroy: () => view.destroy(),
     commands: {
@@ -193,6 +543,8 @@ export function compose(
       italic: () => run(italic),
       heading: () => toggle("heading"),
       bullet: () => toggle("bullet"),
+      justify: () => toggleJustify(false),
+      justifyAll: () => toggleJustify(true),
 
       link: () => {
         const { from, to } = view.state.selection;

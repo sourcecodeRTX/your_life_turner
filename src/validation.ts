@@ -10,7 +10,8 @@ function validBlock(b: Block) {
     typeof b.text !== "string" ||
     [b.alt, b.image, b.detail, b.url].some(
       (v) => v !== undefined && typeof v !== "string",
-    )
+    ) ||
+    (b.align !== undefined && b.align !== "justify")
   )
     return "Invalid guide content.";
   if (

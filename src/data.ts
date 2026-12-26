@@ -43,6 +43,7 @@ export type Block = {
   detail?: string;
   image?: string;
   alt?: string;
+  align?: "justify";
 };
 export type Translation = {
   title: string;

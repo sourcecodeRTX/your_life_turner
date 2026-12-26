@@ -97,6 +97,7 @@ const block = z.strictObject({
   image: z.string().optional(),
   alt: z.string().optional(),
   url: z.string().optional(),
+  align: z.literal("justify").optional(),
   runs: z
     .array(
       z.object({

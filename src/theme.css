@@ -1110,6 +1110,11 @@ pre {
 .prose li + li {
   margin-top: 0.6em;
 }
+.prose p.justify,
+.prose li.justify {
+  text-align: justify;
+  text-justify: inter-word;
+}
 .prompt + .prompt {
   margin-top: 26px;
 }
@@ -3267,8 +3272,23 @@ section#faq {
   margin: 24px 0 14px;
 }
 .ProseMirror .bullet {
-  display: list-item;
-  margin-left: 1.5em;
+  position: relative;
+  padding-left: 1.35em;
+  margin: 0 0 8px;
+}
+.ProseMirror .bullet::before {
+  content: "•";
+  position: absolute;
+  left: 0.35em;
+  top: 0;
+  line-height: inherit;
+  color: inherit;
+  user-select: none;
+  pointer-events: none;
+}
+.ProseMirror .justify {
+  text-align: justify;
+  text-justify: inter-word;
 }
 .ProseMirror-selectednode {
   outline: 2px solid #ce9a00;

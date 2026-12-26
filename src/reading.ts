@@ -232,7 +232,11 @@ export function article(
         if (b[j - 1]?.type === "bullet") return "";
         const items = [];
         for (let k = j; b[k]?.type === "bullet"; k++)
-          items.push(html`<li>${rich(b[k])}</li>`);
+          items.push(
+            b[k].align === "justify"
+              ? html`<li class="justify">${rich(b[k])}</li>`
+              : html`<li>${rich(b[k])}</li>`,
+          );
         return html`<ul>
           ${items}
         </ul>`;
@@ -252,7 +256,9 @@ export function article(
         return html`<p>${text}</p>
           ${talk(s, "Message on WhatsApp", "Hi, could you help me with " + t.title + "?")}`;
       default:
-        return html`<p>${value}</p>`;
+        return b[j].align === "justify"
+          ? html`<p class="justify">${value}</p>`
+          : html`<p>${value}</p>`;
     }
   };
   const intro = introduction(t);
