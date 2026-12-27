@@ -48,9 +48,9 @@ Format the article for both human readability (Hinglish or clean English as requ
    - **1. Local Owner ki Asli Problems**: Bullet points with bold labels matching the script.
    - **2. Zero-Cost / Practical Tech Stack**: Clear component-by-component breakdown.
    - **3. Exact Data / Sheet / Dashboard Structure**: Exact tab names, column letters/headers, and copy-paste formulas (`=IFERROR(...)`).
-   - **4. Step-by-Step Automation / Code + Copyable Master AI Prompt**: Include a clean `prompt` block so readers get one-click **Copy prompt** on the site.
+   - **4. Step-by-Step Automation / Code + Copyable Master AI Prompt**: Include a clean `prompt` block (`type: "prompt"`) whenever the guide includes a prompt for users or developers—it automatically renders inside a framed Prompt box with the **Copy prompt** button directly below it.
    - **5. Client Demo, Pitch & Realistic Pricing**: Practical 2-minute live demo advice + honest pricing scope.
-3. **GEO FAQ Section (3–4 Q&As)**: Write 3–4 crisp Question + Direct Answer pairs (structured as `faq` blocks when publishing via MCP so `src/worker.ts` automatically emits `FAQPage` JSON-LD alongside `Article` JSON-LD).
+3. **GEO FAQ Section (3–4 Q&As)**: Write 3–4 crisp Question + Direct Answer pairs using editable `paragraph` blocks (bold question + clear direct answer) when saving via MCP so every line stays editable inside `/admin`.
 4. **Grounded Final Note**: Clear, realistic closing + subtle CTA aligned with the script (e.g. comment keyword or WhatsApp setup help).
 
 If the user asks to save/publish to the website, use `create_or_update_post` (always defaulting to `"draft"` unless the user explicitly asks to publish) passing `seo_title`, `meta_description`, `focus_keywords`, `slug`, `category`, and structured `blocks`.

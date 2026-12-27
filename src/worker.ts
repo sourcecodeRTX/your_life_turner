@@ -165,7 +165,9 @@ app.get("*", async (c) => {
       ["/terms-and-conditions", "0.3"],
     ] as const;
     return xml(
-      html`<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${staticPages.map(([p, prio]) => html`<url><loc>${origin + p}</loc><priority>${prio}</priority></url>`)}${list.map((p) => html`<url><loc>${origin + "/blog/" + p.slug}</loc><lastmod>${new Date(p.updated || p.publish || Date.now()).toISOString().slice(0, 10)}</lastmod><priority>0.7</priority></url>`)}</urlset>`,
+      html`<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        >${staticPages.map(([p, prio]) => html`<url><loc>${origin + p}</loc><priority>${prio}</priority></url>`)}${list.map((p) => html`<url><loc>${origin + "/blog/" + p.slug}</loc><lastmod>${new Date(p.updated || p.publish || Date.now()).toISOString().slice(0, 10)}</lastmod><priority>0.7</priority></url>`)}</urlset
+      >`,
     );
   }
   if (path === "/sitemap-index.xml") {
@@ -175,7 +177,12 @@ app.get("*", async (c) => {
     );
     const lastmod = new Date(latest || Date.now()).toISOString().slice(0, 10);
     return xml(
-      html`<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>${origin + "/sitemap-0.xml"}</loc><lastmod>${lastmod}</lastmod></sitemap></sitemapindex>`,
+      html`<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        ><sitemap
+          ><loc>${origin + "/sitemap-0.xml"}</loc
+          ><lastmod>${lastmod}</lastmod></sitemap
+        ></sitemapindex
+      >`,
     );
   }
   if (path === "/blog/feed.xml")
@@ -253,7 +260,9 @@ app.get("*", async (c) => {
   } else if (found && t) {
     title = t.seo_title?.trim() || t.title;
     description =
-      t.meta_description?.trim() || t.excerpt || "A practical guide to " + title;
+      t.meta_description?.trim() ||
+      t.excerpt ||
+      "A practical guide to " + title;
     keywords = (t.focus_keywords || "").trim();
     body = article(found, list, s, origin);
     script = "blog";
@@ -384,9 +393,7 @@ app.get("*", async (c) => {
       itemListElement: [
         ["Home", origin],
         ...(found ? [["Blog", origin + "/blog"]] : []),
-        ...(path === "/"
-          ? []
-          : [[pageTitleMap[path] || title, canonical]]),
+        ...(path === "/" ? [] : [[pageTitleMap[path] || title, canonical]]),
       ].map(([name, item], k) => ({
         "@type": "ListItem",
         position: k + 1,
@@ -426,8 +433,10 @@ app.get("*", async (c) => {
           ></script>
           <script nonce="${cspNonce}">
             window.dataLayer = window.dataLayer || [];
-            function gtag(){dataLayer.push(arguments);}
-            gtag('js', new Date());
+            function gtag() {
+              dataLayer.push(arguments);
+            }
+            gtag("js", new Date());
           </script>
           <meta charset="utf-8" />
           <meta
@@ -440,13 +449,16 @@ app.get("*", async (c) => {
           ${keywords ? html`<meta name="keywords" content="${keywords}" />` : ""}
           <link rel="canonical" href="${canonical}" />
           <link rel="icon" href="/mark.svg" />
-          ${preloadFonts.map((file) => html`<link
-            rel="preload"
-            as="font"
-            type="font/woff2"
-            href="/${file}"
-            crossorigin
-          />`)}
+          ${preloadFonts.map(
+            (file) =>
+              html`<link
+                rel="preload"
+                as="font"
+                type="font/woff2"
+                href="/${file}"
+                crossorigin
+              />`,
+          )}
           ${
             path === "/"
               ? html`<link

@@ -646,8 +646,7 @@ function editor(original?: Post) {
     const activeSlug =
       cleanSlug(slugInput.value) || cleanSlug(titleVal) || "guide";
     $("#seoPreviewUrl").textContent = `${domain}/blog/${activeSlug}`;
-    $("#seoPreviewTitle").textContent =
-      seoTitleVal || titleVal || "Post title";
+    $("#seoPreviewTitle").textContent = seoTitleVal || titleVal || "Post title";
     $("#seoPreviewDesc").textContent =
       metaVal ||
       summary(body) ||
@@ -949,7 +948,13 @@ function editor(original?: Post) {
     return true;
   };
 }
-const leadStatuses = ["New", "Contacted", "Proposal sent", "Won", "Closed"] as const;
+const leadStatuses = [
+  "New",
+  "Contacted",
+  "Proposal sent",
+  "Won",
+  "Closed",
+] as const;
 let enqFilter = "All",
   enqQuery = "",
   enqOpenId: number | null = null;
@@ -1192,9 +1197,7 @@ function inbox() {
       ...db.inbox.map((r) => Number(r.id) || 0),
       0,
     );
-    knownUnread = db.inbox.filter(
-      (r) => (r.status || "New") === "New",
-    ).length;
+    knownUnread = db.inbox.filter((r) => (r.status || "New") === "New").length;
     syncEnquiryIndicators(knownUnread);
     inbox();
     say("Enquiries refreshed.");

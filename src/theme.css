@@ -1115,20 +1115,57 @@ pre {
   text-align: justify;
   text-justify: inter-word;
 }
+.prompt {
+  margin: 26px 0;
+}
 .prompt + .prompt {
-  margin-top: 26px;
+  margin-top: 28px;
+}
+.promptBox {
+  border: var(--b);
+  border-radius: 14px;
+  background: #fffdf6;
+  box-shadow: 4px 4px var(--i);
+  overflow: hidden;
+  max-width: 100%;
+}
+.promptHead {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 16px;
+  background: var(--c);
+  border-bottom: var(--b);
+  font: 800 12px var(--mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--i);
 }
 .prompt .btn {
+  margin-top: 14px;
   min-height: 42px;
   font-size: 15px;
-  padding-inline: 15px;
+  padding-inline: 16px;
 }
-.prompt pre,
-.ProseMirror pre {
-  margin: 0 0 8px;
-  padding: 0;
+.prompt pre {
+  margin: 0;
+  padding: 16px 18px;
   background: none;
-  font-size: 0.9em;
+  border-radius: 0;
+  font: 500 15.5px/1.65 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ProseMirror pre {
+  margin: 18px 0;
+  padding: 14px 16px;
+  background: #fffdf6;
+  border: var(--b);
+  border-left: 6px solid var(--y);
+  border-radius: 12px;
+  font: 500 15px/1.6 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .share {
   margin-top: 46px;
@@ -3591,10 +3628,9 @@ section#faq {
 }
 #admin .enqHead {
   display: grid;
-  grid-template-columns: minmax(170px, 1.3fr) minmax(180px, 1.4fr) minmax(
-      130px,
-      0.85fr
-    ) auto auto;
+  grid-template-columns:
+    minmax(170px, 1.3fr) minmax(180px, 1.4fr) minmax(130px, 0.85fr)
+    auto auto;
   align-items: center;
   gap: 14px;
   width: 100%;

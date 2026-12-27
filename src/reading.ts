@@ -216,7 +216,10 @@ export function article(
         return src ? image(src, alt || text, text) : "";
       case "prompt":
         return html`<div class="prompt">
-          <pre>${text}</pre>
+          <div class="promptBox">
+            <div class="promptHead">${i("Sparkle", 14)}<span>Prompt</span></div>
+            <pre>${text}</pre>
+          </div>
           ${copy(text, "Copy prompt")}
         </div>`;
       case "checklist":
