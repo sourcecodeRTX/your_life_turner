@@ -48,6 +48,9 @@ export type Block = {
 export type Translation = {
   title: string;
   excerpt: string;
+  seo_title?: string;
+  meta_description?: string;
+  focus_keywords?: string;
   status: string;
   blocks: Block[];
 };

@@ -180,12 +180,16 @@ app.get("*", async (c) => {
   }
   if (path === "/blog/feed.xml")
     return xml(
-      html`<rss version="2.0"><channel><title>${s.name}</title><link>${origin}/blog</link><description>Practical business guides</description>${list.map((p) => html`<item><title>${p.translations.en.title}</title><link>${origin}/blog/${p.slug}</link><guid>${origin}/blog/${p.slug}</guid><pubDate>${new Date(p.publish!).toUTCString()}</pubDate><description>${p.translations.en.excerpt}</description></item>`)}</channel></rss>`,
+      html`<rss version="2.0"><channel><title>${s.name}</title><link>${origin}/blog</link><description>Practical business guides</description>${list.map((p) => html`<item><title>${p.translations.en.title}</title><link>${origin}/blog/${p.slug}</link><guid>${origin}/blog/${p.slug}</guid><pubDate>${new Date(p.publish!).toUTCString()}</pubDate><description>${p.translations.en.meta_description?.trim() || p.translations.en.excerpt}</description></item>`)}</channel></rss>`,
       "application/rss+xml",
     );
   if (path.startsWith("/og/"))
     return found
-      ? og(found.translations.en.title, found.category)
+      ? og(
+          found.translations.en.seo_title?.trim() ||
+            found.translations.en.title,
+          found.category,
+        )
       : path === "/og/home.png"
         ? og(s.name, "Websites & Automation")
         : c.notFound();
@@ -193,6 +197,7 @@ app.get("*", async (c) => {
   let title = "AI Automation & Websites for Businesses",
     description =
       "Fast mobile-first websites, WhatsApp booking & n8n automation, AI assistants, and free step-by-step guides for local businesses in India.",
+    keywords = "",
     body,
     script: "base" | "home" | "blog" = "base";
   if (path === "/") {
@@ -246,8 +251,10 @@ app.get("*", async (c) => {
       "Follow practical step-by-step guides to build a small business website, automate WhatsApp replies, and set up n8n workflows for free.";
     body = indexPage(list);
   } else if (found && t) {
-    title = t.title;
-    description = t.excerpt || "A practical guide to " + title;
+    title = t.seo_title?.trim() || t.title;
+    description =
+      t.meta_description?.trim() || t.excerpt || "A practical guide to " + title;
+    keywords = (t.focus_keywords || "").trim();
     body = article(found, list, s, origin);
     script = "blog";
   } else if (path === "/menu") {
@@ -321,13 +328,23 @@ app.get("*", async (c) => {
     ...(path === "/blog"
       ? [{ "@type": "CollectionPage", name: title, url: canonical }]
       : []),
-    ...(found
+    ...(found && t
       ? [
           {
             "@type": "Article",
             headline: title,
             image,
             description,
+            articleSection: found.category,
+            inLanguage: "en-IN",
+            ...(keywords
+              ? {
+                  keywords: keywords
+                    .split(",")
+                    .map((k) => k.trim())
+                    .filter(Boolean),
+                }
+              : {}),
             datePublished: new Date(found.publish!).toISOString(),
             dateModified: new Date(found.updated).toISOString(),
             author: { "@type": "Person", name: s.owner },
@@ -338,6 +355,28 @@ app.get("*", async (c) => {
             },
             mainEntityOfPage: canonical,
           },
+          ...(t.blocks.some(
+            (b) => b.type === "faq" && b.text.trim() && b.detail?.trim(),
+          )
+            ? [
+                {
+                  "@type": "FAQPage",
+                  mainEntity: t.blocks
+                    .filter(
+                      (b) =>
+                        b.type === "faq" && b.text.trim() && b.detail?.trim(),
+                    )
+                    .map((b) => ({
+                      "@type": "Question",
+                      name: b.text.trim(),
+                      acceptedAnswer: {
+                        "@type": "Answer",
+                        text: b.detail!.trim(),
+                      },
+                    })),
+                },
+              ]
+            : []),
         ]
       : []),
     {
@@ -398,6 +437,7 @@ app.get("*", async (c) => {
           <meta name="theme-color" content="#ffda22" />
           <title>${title} | ${s.name}</title>
           <meta name="description" content="${description}" />
+          ${keywords ? html`<meta name="keywords" content="${keywords}" />` : ""}
           <link rel="canonical" href="${canonical}" />
           <link rel="icon" href="/mark.svg" />
           ${preloadFonts.map((file) => html`<link

@@ -119,7 +119,7 @@ function card(p: Post) {
         <span class="chip">${p.category}</span><small>${date(p)}</small>
       </div>
       <h3>${t.title}</h3>
-      <p>${t.excerpt}</p>
+      <p>${t.meta_description?.trim() || t.excerpt}</p>
       <div class="guideMeta">
         <a
           class="btn"
@@ -224,8 +224,14 @@ export function article(
           ${text.split("\n").map((v) => html`<li>${v}</li>`)}
         </ul>`;
       case "faq":
+        return html`<div class="faqBlock">
+          <h3>${text}</h3>
+          <p>${detail}</p>
+        </div>`;
       case "callout":
-        return html`<p><strong>${text}</strong> ${detail}</p>`;
+        return html`<div class="calloutBlock">
+          <strong>${text}</strong>${detail ? html`<p>${detail}</p>` : ""}
+        </div>`;
       case "divider":
         return html`<hr />`;
       case "bullet": {

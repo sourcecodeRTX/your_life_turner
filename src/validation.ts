@@ -59,9 +59,18 @@ export function validatePost(p: Post) {
   if (
     Object.keys(p.translations).length !== 1 ||
     !Array.isArray(t.blocks) ||
-    [t.title, t.excerpt, t.status].some((v) => typeof v !== "string")
+    [t.title, t.excerpt, t.status].some((v) => typeof v !== "string") ||
+    [t.seo_title, t.meta_description, t.focus_keywords].some(
+      (v) => v !== undefined && typeof v !== "string",
+    )
   )
     return "Invalid post content.";
+  if (
+    (t.seo_title && t.seo_title.length > 500) ||
+    (t.meta_description && t.meta_description.length > 1000) ||
+    (t.focus_keywords && t.focus_keywords.length > 1000)
+  )
+    return "SEO metadata fields exceed the maximum length.";
   for (const b of t.blocks) {
     const error = validBlock(b);
     if (error) return error;

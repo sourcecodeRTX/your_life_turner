@@ -68,6 +68,9 @@ function metadata(p: Post, featuredIds?: Set<number>) {
           : "published",
     title: translations.en.title,
     excerpt: translations.en.excerpt,
+    seo_title: translations.en.seo_title || "",
+    meta_description: translations.en.meta_description || "",
+    focus_keywords: translations.en.focus_keywords || "",
     url: "/blog/" + p.slug,
     pdf_url: pdf?.url ?? null,
     thumbnail_url: thumbnail,
@@ -115,6 +118,9 @@ const writeSchema = z.strictObject({
   category: z.string().trim().min(1).max(80).optional(),
   level: z.string().max(80).optional(),
   excerpt: z.string().max(5000).optional(),
+  seo_title: z.string().max(500).optional(),
+  meta_description: z.string().max(1000).optional(),
+  focus_keywords: z.string().max(1000).optional(),
   status: z.enum(["draft", "published"]).optional(),
   blocks: z
     .array(block)
@@ -161,6 +167,10 @@ async function writePost(env: Env, d: z.infer<typeof writeSchema>) {
   const t = p.translations.en;
   if (d.title !== undefined) t.title = d.title;
   if (d.excerpt !== undefined) t.excerpt = d.excerpt;
+  if (d.seo_title !== undefined) t.seo_title = d.seo_title;
+  if (d.meta_description !== undefined)
+    t.meta_description = d.meta_description;
+  if (d.focus_keywords !== undefined) t.focus_keywords = d.focus_keywords;
   if (d.blocks) t.blocks = d.blocks;
   function replace(type: string, items: Block[]) {
     const at = t.blocks.findIndex((b) => b.type === type);

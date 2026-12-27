@@ -3,6 +3,7 @@ import { coverUrl, https, VIDEO_LIMIT, PDF_LIMIT } from "./media";
 import { $, all } from "./base";
 import {
   introduction,
+  summary,
   categories,
   MAX_MEDIA_BYTES,
   type Post,
@@ -461,7 +462,7 @@ function tools(p: Post) {
     ].join(","),
   ].join("\n");
   const link = (source: string) => encodeURIComponent(url + source);
-  modal.innerHTML = `<h3>${esc(title)}</h3><p>${values[0]} views · ${values[3]} completion</p>${[25, 50, 75, 100].map((d) => `<p>${d}% depth · ${rows.filter((v) => v.depth >= d).length} visits</p>`).join("")}<div class="actions"><a class="btn" download="${p.slug}.csv" href="data:text/csv,${encodeURIComponent(csv)}">Export CSV</a><button class="btn light" data-copy="${esc(url)}copy">Copy link</button><a target="_blank" rel="noopener" class="btn" href="https://wa.me/?text=${link("whatsapp")}">WhatsApp</a><a class="btn" target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=${link("linkedin")}">LinkedIn</a><a class="btn" target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=${link("x")}">X</a></div><p>Instagram caption</p><textarea readonly>${esc(title + "\n\n" + p.translations.en.excerpt + "\n\nRead the setup on the Blog → " + url + "instagram")}</textarea><div class="actions"><button class="btn" data-copy="">Copy caption</button>${btn("close", "Close")}</div>`;
+  modal.innerHTML = `<h3>${esc(title)}</h3><p>${values[0]} views · ${values[3]} completion</p>${[25, 50, 75, 100].map((d) => `<p>${d}% depth · ${rows.filter((v) => v.depth >= d).length} visits</p>`).join("")}<div class="actions"><a class="btn" download="${p.slug}.csv" href="data:text/csv,${encodeURIComponent(csv)}">Export CSV</a><button class="btn light" data-copy="${esc(url)}copy">Copy link</button><a target="_blank" rel="noopener" class="btn" href="https://wa.me/?text=${link("whatsapp")}">WhatsApp</a><a class="btn" target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=${link("linkedin")}">LinkedIn</a><a class="btn" target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=${link("x")}">X</a></div><p>Instagram caption</p><textarea readonly>${esc(title + "\n\n" + (p.translations.en.meta_description?.trim() || p.translations.en.excerpt) + "\n\nRead the setup on the Blog → " + url + "instagram")}</textarea><div class="actions"><button class="btn" data-copy="">Copy caption</button>${btn("close", "Close")}</div>`;
   $('[data-copy=""]', modal).dataset.copy = $<HTMLTextAreaElement>(
     "textarea",
     modal,
@@ -486,6 +487,9 @@ function editor(original?: Post) {
         },
       };
   const t = post.translations.en;
+  t.seo_title = t.seo_title || "";
+  t.meta_description = t.meta_description || "";
+  t.focus_keywords = t.focus_keywords || "";
   let cover = t.blocks.find((b) => b.type === "cover"),
     pdf = t.blocks.find((b) => b.type === "download"),
     body = t.blocks.filter((b) => b.type !== "cover" && b.type !== "download");
@@ -497,6 +501,20 @@ function editor(original?: Post) {
     busy = false,
     timer: number;
   const scheduled = status(post) === "Scheduled";
+  const cleanSlug = (v: string) =>
+    v
+      .trim()
+      .replace(/^https?:\/\/[^/]+/i, "")
+      .replace(/^\/?(?:blog\/)?/, "")
+      .normalize("NFKD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/['’]/g, "")
+      .replace(/[^a-z0-9-]+/g, "-")
+      .replace(/-+/g, "-")
+      .slice(0, 160)
+      .replace(/^-|-$/g, "");
+  const slugLocked = post.publish !== null;
   $("#panel").innerHTML = `<div class="composer">
     <div class="composeBar">
       <span id="saving" role="status">${status(post)}</span>
@@ -505,6 +523,49 @@ function editor(original?: Post) {
       ${btn("previewPost", "Preview")}${btn("publish", "Save", false)}
     </div>
     <textarea rows="1" id="title" aria-label="Title" placeholder="Post title">${esc(t.title)}</textarea>
+    <details class="seoPanel" open>
+      <summary>SEO &amp; GEO Metadata <small>Meta description, URL slug &amp; search keywords</small></summary>
+      <div class="seoBody">
+        <div class="seoField">
+          <div class="seoLabel">
+            <label for="metaDescription">Meta Description</label>
+            <small id="metaCount">0 / 160</small>
+          </div>
+          <textarea rows="2" id="metaDescription" maxlength="320" placeholder="140–160 chars for Google &amp; AI search (auto-uses opening paragraph if blank)">${esc(t.meta_description)}</textarea>
+        </div>
+        <div class="seoGrid">
+          <div class="seoField">
+            <div class="seoLabel">
+              <label for="urlSlug">URL Slug</label>
+              <small>${slugLocked ? "Locked after publish" : "Lowercase &amp; hyphens"}</small>
+            </div>
+            <div class="slugInput">
+              <span>/blog/</span>
+              <input type="text" id="urlSlug" maxlength="160" value="${esc(post.slug)}" placeholder="auto-generated-from-title"${slugLocked ? " disabled" : ""}>
+            </div>
+          </div>
+          <div class="seoField">
+            <div class="seoLabel">
+              <label for="seoTitle">SEO Title (optional)</label>
+              <small id="seoTitleCount">0 / 60</small>
+            </div>
+            <input type="text" id="seoTitle" maxlength="160" value="${esc(t.seo_title)}" placeholder="Defaults to Post title">
+          </div>
+        </div>
+        <div class="seoField">
+          <div class="seoLabel">
+            <label for="focusKeywords">Focus Keywords (GEO &amp; SEO)</label>
+            <small>Comma-separated</small>
+          </div>
+          <input type="text" id="focusKeywords" maxlength="500" value="${esc(t.focus_keywords)}" placeholder="e.g. PG management system without coding, local business automation India">
+        </div>
+        <div class="seoPreview" aria-label="Search result preview">
+          <small id="seoPreviewUrl"></small>
+          <strong id="seoPreviewTitle"></strong>
+          <p id="seoPreviewDesc"></p>
+        </div>
+      </div>
+    </details>
     <div class="attachments">
       <div><strong>9:16 Thumbnail</strong>
         <div class="attachment"><img class="thumbPreview" hidden alt="">
@@ -526,6 +587,7 @@ function editor(original?: Post) {
         ["italic", "Italic", "I"],
         ["heading", "Heading"],
         ["bullet", "Bullet list", "• List"],
+        ["prompt", "Copyable prompt box", "Prompt"],
         ["justify", "Justify paragraph", "Justify"],
         ["justifyAll", "Justify entire article", "Justify all"],
         ["link", "Link"],
@@ -542,7 +604,36 @@ function editor(original?: Post) {
   </div>`;
   const input = (id: string) => $<HTMLInputElement>("#" + id);
   const saving = $("#saving"),
-    statusField = $<HTMLSelectElement>("#status");
+    statusField = $<HTMLSelectElement>("#status"),
+    metaInput = $<HTMLTextAreaElement>("#metaDescription"),
+    slugInput = input("urlSlug"),
+    seoTitleInput = input("seoTitle"),
+    keywordsInput = input("focusKeywords");
+  const refreshSeo = () => {
+    const metaVal = (t.meta_description || "").trim();
+    const seoTitleVal = (t.seo_title || "").trim();
+    const titleVal = t.title.trim();
+    const metaLen = metaVal.length;
+    const seoLen = (seoTitleVal || titleVal).length;
+    const metaCount = $("#metaCount");
+    metaCount.textContent = `${metaLen} / 160`;
+    metaCount.className =
+      metaLen >= 120 && metaLen <= 165 ? "good" : metaLen > 165 ? "warn" : "";
+    const seoCount = $("#seoTitleCount");
+    seoCount.textContent = `${seoLen} / 60`;
+    seoCount.className =
+      seoLen > 0 && seoLen <= 65 ? "good" : seoLen > 65 ? "warn" : "";
+    const domain = (db?.settings?.domain || location.origin).replace(/\/$/, "");
+    const activeSlug =
+      cleanSlug(slugInput.value) || cleanSlug(titleVal) || "guide";
+    $("#seoPreviewUrl").textContent = `${domain}/blog/${activeSlug}`;
+    $("#seoPreviewTitle").textContent =
+      seoTitleVal || titleVal || "Post title";
+    $("#seoPreviewDesc").textContent =
+      metaVal ||
+      summary(body) ||
+      "Write a meta description or opening paragraph to preview how Google and AI search show this guide.";
+  };
   const refresh = () => {
     $("#publish").textContent =
       statusField.value === "Draft"
@@ -552,21 +643,25 @@ function editor(original?: Post) {
           : status(post) === "Published"
             ? "Update"
             : "Publish";
+    slugInput.disabled = busy || post.publish !== null;
+    refreshSeo();
   };
   refresh();
   function changed() {
     dirty = true;
     clearTimeout(timer);
     saving.textContent = "Unsaved changes";
+    refreshSeo();
     if (!post.publish && statusField.value === "Draft" && t.title.trim())
       timer = window.setTimeout(() => save(false), 1800);
   }
   function lock(value: boolean) {
     busy = value;
     for (const el of all<HTMLButtonElement>(
-      ".composer button, .composer input, .composer select",
+      ".composer button, .composer input, .composer select, .composer textarea",
     ))
       el.disabled = value;
+    if (!value) slugInput.disabled = post.publish !== null;
   }
   const link = input("pdfLink");
   let updateCoverAlt = !cover?.alt || cover.alt === t.title;
@@ -576,6 +671,22 @@ function editor(original?: Post) {
       link.reportValidity();
       return false;
     }
+    if (!slugInput.disabled) {
+      const normalized = cleanSlug(slugInput.value);
+      if (slugInput.value.trim() && !normalized) {
+        slugInput.setCustomValidity(
+          "Use lowercase letters, numbers, and hyphens only.",
+        );
+        slugInput.reportValidity();
+        return false;
+      }
+      slugInput.setCustomValidity("");
+      post.slug = normalized;
+      slugInput.value = normalized;
+    }
+    t.seo_title = seoTitleInput.value.trim();
+    t.meta_description = metaInput.value.trim();
+    t.focus_keywords = keywordsInput.value.trim();
     if (cover && (updateCoverAlt || !cover.alt?.trim()))
       cover.alt = t.title.trim() || "Guide thumbnail";
     t.blocks = [...(cover ? [cover] : []), ...(pdf ? [pdf] : []), ...body];
@@ -610,6 +721,7 @@ function editor(original?: Post) {
         action,
       });
       Object.assign(post, result);
+      slugInput.value = post.slug;
       if (
         current.view === "new" &&
         location.hash === "#new" &&
@@ -635,6 +747,27 @@ function editor(original?: Post) {
     if (cover && updateCoverAlt) cover.alt = input("title").value.trim();
     t.title = input("title").value;
     changed();
+  };
+  metaInput.oninput = () => {
+    t.meta_description = metaInput.value;
+    changed();
+  };
+  seoTitleInput.oninput = () => {
+    t.seo_title = seoTitleInput.value;
+    changed();
+  };
+  keywordsInput.oninput = () => {
+    t.focus_keywords = keywordsInput.value;
+    changed();
+  };
+  slugInput.oninput = () => {
+    slugInput.setCustomValidity("");
+    post.slug = cleanSlug(slugInput.value);
+    changed();
+  };
+  slugInput.onblur = () => {
+    if (!slugInput.disabled && slugInput.value.trim())
+      slugInput.value = cleanSlug(slugInput.value);
   };
   statusField.onchange = () => {
     refresh();

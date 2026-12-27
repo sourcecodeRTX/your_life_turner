@@ -67,7 +67,12 @@ export async function savePost(
   const t = p.translations.en;
   if (!t.title.trim()) return result({ error: "Enter a title." }, 400);
   if (!t.excerpt.trim()) t.excerpt = summary(t.blocks);
-  const automatic = !old && (!source || !p.slug);
+  const rawSlug = (p.slug || "")
+    .trim()
+    .replace(/^https?:\/\/[^/]+/i, "")
+    .replace(/^\/?(?:blog\/)?/, "")
+    .replace(/\/+$/, "");
+  const automatic = !old && !rawSlug;
   const base =
     t.title
       .normalize("NFKD")
@@ -77,9 +82,21 @@ export async function savePost(
       .replace(/[^a-z0-9]+/g, "-")
       .slice(0, 100)
       .replace(/^-|-$/g, "") || "guide";
-  p.slug = old?.slug ?? (automatic ? base : p.slug);
-  if (!/^[a-z0-9-]+$/.test(p.slug))
-    return result({ error: "Invalid slug." }, 400);
+  p.slug = old
+    ? old.publish === null && rawSlug && !source
+      ? rawSlug
+      : old.slug
+    : automatic
+      ? base
+      : rawSlug;
+  if (!/^[a-z0-9-]+$/.test(p.slug) || p.slug.length > 160)
+    return result(
+      {
+        error:
+          "Invalid URL slug. Use lowercase letters, numbers, and hyphens only.",
+      },
+      400,
+    );
   const publish =
     action === "publish"
       ? p.publish && p.publish > now
@@ -94,7 +111,8 @@ export async function savePost(
   const postRow = () =>
     old
       ? stmt(
-          "UPDATE posts SET category=?,level=?,publish=?,updated=?,featured=? WHERE id=?",
+          "UPDATE posts SET slug=?,category=?,level=?,publish=?,updated=?,featured=? WHERE id=?",
+          p.slug,
           p.category,
           p.level,
           publish,
@@ -118,22 +136,28 @@ export async function savePost(
       await db.batch([
         postRow(),
         stmt(
-          "INSERT OR REPLACE INTO translations VALUES(?,'en','Ready',?,?,?)",
+          "INSERT OR REPLACE INTO translations(post,lang,status,title,excerpt,blocks,seo_title,meta_description,focus_keywords) VALUES(?,'en','Ready',?,?,?,?,?,?)",
           id,
           t.title,
           t.excerpt,
           JSON.stringify(t.blocks),
+          (t.seo_title || "").trim(),
+          (t.meta_description || "").trim(),
+          (t.focus_keywords || "").trim(),
         ),
         log(action === "publish" && publish! > now ? "schedule" : action),
       ]);
       break;
     } catch (error) {
-      if (
-        automatic &&
-        /UNIQUE constraint failed: posts\.slug/.test(String(error))
-      ) {
-        p.slug = base + "-" + suffix;
-        continue;
+      if (/UNIQUE constraint failed: posts\.slug/.test(String(error))) {
+        if (automatic) {
+          p.slug = base + "-" + suffix;
+          continue;
+        }
+        return result(
+          { error: "That URL slug is already used by another post." },
+          409,
+        );
       }
       throw error;
     }

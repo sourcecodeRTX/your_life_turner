@@ -28,22 +28,42 @@ export async function config(db: D1Database) {
 export async function posts(db: D1Database, admin = false) {
   const { results } = await db
     .prepare(
-      `SELECT p.*,t.title,t.status,t.excerpt,t.blocks FROM posts p JOIN translations t ON p.id=t.post AND t.lang='en' ${admin ? "" : "WHERE p.trash IS NULL AND p.publish <= ?1 AND t.status='Ready'"} ORDER BY ${admin ? "coalesce(p.publish, p.updated)" : "p.publish"} DESC, p.id DESC`,
+      `SELECT p.*,t.* FROM posts p JOIN translations t ON p.id=t.post AND t.lang='en' ${admin ? "" : "WHERE p.trash IS NULL AND p.publish <= ?1 AND t.status='Ready'"} ORDER BY ${admin ? "coalesce(p.publish, p.updated)" : "p.publish"} DESC, p.id DESC`,
     )
     .bind(...(admin ? [] : [Date.now()]))
     .all<
       Omit<Post, "translations"> &
-        Omit<Translation, "blocks"> & { blocks: string }
+        Omit<Translation, "blocks"> & {
+          post?: number;
+          lang?: string;
+          blocks: string;
+        }
     >();
-  return results.map(({ title, excerpt, status, blocks, ...post }) => ({
-    ...post,
-    translations: {
-      en: {
-        title,
-        excerpt,
-        status,
-        blocks: JSON.parse(blocks) as Translation["blocks"],
+  return results.map(
+    ({
+      post: _post,
+      lang: _lang,
+      title,
+      excerpt,
+      seo_title = "",
+      meta_description = "",
+      focus_keywords = "",
+      status,
+      blocks,
+      ...post
+    }) => ({
+      ...post,
+      translations: {
+        en: {
+          title,
+          excerpt,
+          seo_title,
+          meta_description,
+          focus_keywords,
+          status,
+          blocks: JSON.parse(blocks) as Translation["blocks"],
+        },
       },
-    },
-  }));
+    }),
+  );
 }

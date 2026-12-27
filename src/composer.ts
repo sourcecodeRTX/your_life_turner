@@ -89,6 +89,7 @@ const schema = new Schema({
       content: "text*",
       marks: "",
       toDOM: () => ["pre", 0],
+      parseDOM: [{ tag: "pre" }],
     },
     embed: {
       group: "block",
@@ -283,7 +284,7 @@ export function compose(
 
   function syncToolbar(state: EditorState) {
     const { selection, storedMarks, doc } = state;
-    for (const key of ["bold", "italic", "heading", "bullet"]) {
+    for (const key of ["bold", "italic", "heading", "bullet", "prompt"]) {
       const on =
         key === "bold" || key === "italic"
           ? !!marks[key].isInSet(storedMarks || selection.$from.marks())
@@ -402,8 +403,13 @@ export function compose(
       const parsedBlocks: Node[] = [];
       for (const line of lines) {
         if (!line.trim()) continue;
+        const h = /^#{1,4}\s+(.+)$/.exec(line.trim());
         const m = plainBulletLine.exec(line);
-        if (m) {
+        if (h) {
+          parsedBlocks.push(
+            nodes.heading.create(null, schema.text(h[1].trim(), activeMarks)),
+          );
+        } else if (m) {
           parsedBlocks.push(
             nodes.bullet.create(
               { align },
@@ -500,7 +506,7 @@ export function compose(
     fn(view.state, view.dispatch);
     view.focus();
   };
-  const toggle = (type: "heading" | "bullet") => {
+  const toggle = (type: "heading" | "bullet" | "prompt") => {
     const { $from } = view.state.selection;
     const target =
       $from.parent.type === nodes[type] ? nodes.paragraph : nodes[type];
@@ -543,6 +549,7 @@ export function compose(
       italic: () => run(italic),
       heading: () => toggle("heading"),
       bullet: () => toggle("bullet"),
+      prompt: () => toggle("prompt"),
       justify: () => toggleJustify(false),
       justifyAll: () => toggleJustify(true),
 

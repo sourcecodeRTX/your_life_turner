@@ -105,6 +105,9 @@ try {
   await call("create_or_update_post", {
     slug,
     title: "<b>Test</b>",
+    seo_title: "SEO Test Guide",
+    meta_description: "Custom meta description for SEO & GEO verification.",
+    focus_keywords: "automation, google sheets, india",
     steps: ["Step A", "Step B"],
     prompt: "Try <script>",
     pdf_url_or_media_id: "https://example.org/demo.pdf",
@@ -150,7 +153,10 @@ try {
   assert(
     html.includes("1. Step A") &&
       html.includes("&lt;script&gt;") &&
-      !html.includes("<b>Test</b>"),
+      !html.includes("<b>Test</b>") &&
+      html.includes("<title>SEO Test Guide |") &&
+      html.includes("Custom meta description for SEO &amp; GEO verification.") &&
+      html.includes('name="keywords" content="automation, google sheets, india"'),
   );
   await call("unpublish_post", { slug });
   assert.deepEqual(

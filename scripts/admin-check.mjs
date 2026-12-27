@@ -239,6 +239,13 @@ export async function adminCheck(p) {
     }
     await p.click("#close");
     await p.fill("#title", title + " revised");
+    await p.fill(
+      "#metaDescription",
+      "Custom SEO meta description for Google and AI search.",
+    );
+    await p.fill("#seoTitle", title + " SEO");
+    await p.fill("#focusKeywords", "pg automation, google sheets");
+    await p.fill("#urlSlug", slug);
     await p.selectOption("#status", "Published");
     await p.click("#publish");
     await p.getByText("Saved · Published", { exact: true }).waitFor();
@@ -270,6 +277,15 @@ export async function adminCheck(p) {
     assert.equal(await p.locator(".download").count(), 1);
     assert.equal(await p.locator("h1").innerText(), title + " revised");
     assert.equal(
+      await p.locator('meta[name="description"]').getAttribute("content"),
+      "Custom SEO meta description for Google and AI search.",
+    );
+    assert.equal(
+      await p.locator('meta[name="keywords"]').getAttribute("content"),
+      "pg automation, google sheets",
+    );
+    assert.match(await p.title(), new RegExp("^" + title + " SEO"));
+    assert.equal(
       await p.locator(".prose strong").first().textContent(),
       "Start",
     );
@@ -283,6 +299,16 @@ export async function adminCheck(p) {
       await p.locator(".thumbPreview").getAttribute("alt"),
       title + " revised",
     );
+    assert.equal(
+      await p.inputValue("#metaDescription"),
+      "Custom SEO meta description for Google and AI search.",
+    );
+    assert.equal(await p.inputValue("#seoTitle"), title + " SEO");
+    assert.equal(
+      await p.inputValue("#focusKeywords"),
+      "pg automation, google sheets",
+    );
+    assert(await p.isDisabled("#urlSlug"));
     for (const width of [1440, 390]) {
       await p.setViewportSize({ width, height: width === 390 ? 844 : 900 });
       assert(
