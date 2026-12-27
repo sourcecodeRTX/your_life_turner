@@ -19,6 +19,14 @@ Before writing a single heading, read the user's script and lock down:
 3. **Exact Pain Points & Promise**: Extract every pain point and feature promised in the script (e.g., 2-day advance rent reminder, auto electricity split, empty bed/enquiry tracking, ₹10,000–₹15,000 one-time setup, CTA comment keyword).
 4. **Honest & Grounded Tone**: Keep promises realistic—never guarantee earnings or overnight income; emphasize problem-solving, testing, and client support.
 
+### Humanization Rules (Avoid AI-Sounding Writing)
+Write like a real Indian developer/creator explaining a practical build over chai—never like translated corporate documentation:
+- **Zero em-dash (`—`) spam**: Avoid overusing `—` inside sentences; use natural commas, colons, or short crisp sentences instead.
+- **No corporate buzzwords**: Replace words like *"operational headaches"*, *"Code Acceleration"*, *"Lead Pipeline"*, *"seamless integration"*, or *"recurring SaaS expenditure"* with everyday Hinglish words (*"rozana ki dikkat"*, *"hisaab"*, *"jhijhak"*, *"sir-dard"*, *"har mahine ka kharcha"*).
+- **Relatable Indian scenarios**: Ground bullets in real moments (e.g., 10 tareekh ko rent maangne mein ajeeb lagna, meter bill par ₹50–100 ki behas, purani WhatsApp chats mein lead kho jaana).
+- **100% Editable Blocks in `/admin`**: When saving via MCP (`create_or_update_post`), use `"heading"`, `"paragraph"`, `"bullet"`, and `"prompt"` blocks (avoid opaque atom blocks like `type: "faq"` so the owner can freely edit every question/answer inside the `/admin` ProseMirror canvas).
+- **Do NOT attach PDFs or thumbnails via MCP** unless the user explicitly provides or asks to upload them; leave them empty so the owner can upload manually in `/admin`.
+
 ---
 
 ## Step 2: Generate the SEO & GEO Article (CMS `/admin` & `/mcp` Compatible)

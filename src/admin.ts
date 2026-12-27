@@ -68,16 +68,35 @@ function say(msg: string) {
 }
 async function request(path: string, data?: unknown): Promise<any> {
   const form = data instanceof FormData;
-  const res = await fetch(
-    "/api/" + path,
-    data
-      ? {
-          method: "POST",
-          headers: form ? {} : { "Content-Type": "application/json" },
-          body: form ? data : JSON.stringify(data),
-        }
-      : {},
-  );
+  const init: RequestInit = data
+    ? {
+        method: "POST",
+        headers: form ? {} : { "Content-Type": "application/json" },
+        body: form ? data : JSON.stringify(data),
+      }
+    : {};
+  let res: Response;
+  try {
+    res = await fetch("/api/" + path, init);
+  } catch (err) {
+    // Retry once on transient connection drops for safe GET requests.
+    if (!data) {
+      await new Promise((r) => setTimeout(r, 350));
+      try {
+        res = await fetch("/api/" + path, init);
+      } catch {
+        throw Error(
+          "Connection lost while reaching the server. Check your internet and try again.",
+        );
+      }
+    } else {
+      throw Error(
+        err instanceof TypeError
+          ? "Connection lost while reaching the server. Check your internet and try again."
+          : (err as Error).message || "Network request failed.",
+      );
+    }
+  }
   const value = res.headers.get("content-type")?.includes("json")
     ? await res.json()
     : await res.text();
@@ -600,7 +619,7 @@ function editor(original?: Post) {
         .join("")}
       <input hidden type="file" id="inlineFile" accept="${accept.image}">
     </div><div id="canvas"></div>
-    <dialog id="preview">${btn("desktop", "Desktop")}${btn("mobile", "Mobile")}${btn("close", "Close")}<iframe title="Guide preview" sandbox="allow-same-origin"></iframe></dialog>
+    <dialog id="preview">${btn("desktop", "Desktop")}${btn("mobile", "Mobile")}${btn("close", "Close")}<div id="previewHost"></div></dialog>
   </div>`;
   const input = (id: string) => $<HTMLInputElement>("#" + id);
   const saving = $("#saving"),
@@ -877,19 +896,39 @@ function editor(original?: Post) {
     };
   }
   const preview = $<HTMLDialogElement>("#preview"),
-    frame = $<HTMLIFrameElement>("iframe", preview);
+    previewHost = $("#previewHost");
+  let previewWidth = "1280";
+  const closePreview = () => {
+    previewHost.innerHTML = "";
+    if (preview.open) preview.close();
+  };
   $("#previewPost").onclick = async () => {
     if (!sync()) return;
-    frame.width = "1280";
+    const markup = await api("preview", { post });
+    previewWidth = "1280";
+    previewHost.innerHTML =
+      '<iframe title="Guide preview" sandbox="allow-same-origin" width="1280"></iframe>';
+    const frame = $<HTMLIFrameElement>("iframe", previewHost);
     frame.srcdoc =
       `<!doctype html><html lang="en"><head>${$('link[rel="stylesheet"]').outerHTML}</head><body>` +
-      (await api("preview", { post })) +
+      markup +
       "</body></html>";
     preview.showModal();
   };
-  $("#mobile").onclick = () => (frame.width = "390");
-  $("#desktop").onclick = () => (frame.width = "1280");
-  $("#close").onclick = () => preview.close();
+  $("#mobile").onclick = () => {
+    previewWidth = "390";
+    const frame = previewHost.querySelector("iframe");
+    if (frame) frame.width = previewWidth;
+  };
+  $("#desktop").onclick = () => {
+    previewWidth = "1280";
+    const frame = previewHost.querySelector("iframe");
+    if (frame) frame.width = previewWidth;
+  };
+  $("#close").onclick = closePreview;
+  preview.addEventListener("close", () => {
+    previewHost.innerHTML = "";
+  });
   const warn = (e: BeforeUnloadEvent) => {
     if (dirty || busy) e.preventDefault();
   };
