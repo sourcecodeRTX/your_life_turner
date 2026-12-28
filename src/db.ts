@@ -24,7 +24,8 @@ export async function config(db: D1Database) {
   const s = await db
     .prepare("SELECT config FROM settings WHERE id=1")
     .first<string>("config");
-  return { ...site, ...(s ? JSON.parse(s) : {}) } as typeof site;
+  const { analytics: _analytics, ...rest } = s ? JSON.parse(s) : {};
+  return { ...site, ...rest } as typeof site;
 }
 export async function posts(db: D1Database, admin = false) {
   const { results } = await db

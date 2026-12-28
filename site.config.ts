@@ -11,7 +11,6 @@ export const site = {
   facebook: "",
   location: "India",
   shareImage: "",
-  analytics: "off",
   gaMeasurementId: "",
   featuredReel: "",
   featuredReelPoster: "",

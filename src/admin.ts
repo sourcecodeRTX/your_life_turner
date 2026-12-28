@@ -344,7 +344,7 @@ function overview() {
   );
   values.push(enquiries.length);
   $("#view").innerHTML =
-    `<div class="actions">${[7, 30, 90].map((n) => btn("days" + n, n + " days", range !== n)).join("")}</div><p>Completion counts readers who reached 75% of a guide. Analytics ${esc(db.settings.analytics === "off" ? "are off." : "require consent.")}</p>
+    `<div class="actions">${[7, 30, 90].map((n) => btn("days" + n, n + " days", range !== n)).join("")}</div><p>Completion counts readers who reached 75% of a guide.</p>
  <div class="grid">${[
    "Views",
    "Unique readers",
@@ -1332,12 +1332,12 @@ function settings() {
       ${Object.entries(db.settings)
         .filter(
           ([k]) =>
-            !["name", "owner", "role"].includes(k) &&
+            !["name", "owner", "role", "analytics"].includes(k) &&
             !k.startsWith("featuredReel"),
         )
         .map(
           ([k, v]) =>
-            `<label>${esc(k === "analytics" ? "Analytics (consent asks readers first)" : k === "whatsapp" ? "WhatsApp with country code, digits only" : k)}${k === "analytics" ? '<select name="analytics">' + options(["off", "consent"], v) + "</select>" : '<input name="' + k + '" value="' + esc(v) + '">'}</label>`,
+            `<label>${esc(k === "whatsapp" ? "WhatsApp with country code, digits only" : k)}<input name="${k}" value="${esc(v)}"></label>`,
         )
         .join("")}<button class="btn">Save settings</button></form>`;
   $("#audit").onclick = () => show("audit");

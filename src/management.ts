@@ -317,7 +317,6 @@ export const settingsSchema = z
     facebook: link,
     shareImage: link,
     location: z.string().max(250),
-    analytics: z.enum(["off", "consent"]),
     gaMeasurementId: z
       .string()
       .trim()

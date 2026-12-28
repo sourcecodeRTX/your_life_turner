@@ -1198,16 +1198,6 @@ pre {
     gap: 10px;
   }
 }
-.consent {
-  position: fixed;
-  bottom: 24px;
-  left: 5%;
-  right: 5%;
-  z-index: 99;
-}
-.consent .btn {
-  margin: 8px;
-}
 #admin main {
   padding: 36px 0 110px;
 }

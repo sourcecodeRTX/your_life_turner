@@ -250,7 +250,7 @@ app.get("*", async (c) => {
   } else if (path === "/privacy-policy") {
     title = "Privacy Policy";
     description =
-      "Read how Your Life Turner collects, protects, and uses enquiry data and optional analytics consent.";
+      "Read how Your Life Turner collects, protects, and uses enquiry data and website analytics.";
     body = privacyPage(s);
   } else if (path === "/terms-and-conditions") {
     title = "Terms & Conditions";
@@ -497,10 +497,7 @@ app.get("*", async (c) => {
             ${raw(JSON.stringify({ "@context": "https://schema.org", "@graph": graph }).replaceAll("<", "\\u003c"))}
           </script>
         </head>
-        <body
-          data-analytics="${s.analytics}"
-          ${gaAllowed ? html`data-ga-id="${gaId}"` : ""}
-        >
+        <body ${gaAllowed ? html`data-ga-id="${gaId}"` : ""}>
           ${progress} ${head()}
           <main>${body}</main>
           ${foot(s)}

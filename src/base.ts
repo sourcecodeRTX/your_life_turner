@@ -71,7 +71,6 @@ document.addEventListener("click", async (e) => {
 export const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const progress = $("#progress");
 const article = $(".prose");
-let recordDepth: ((percent: number) => void) | undefined;
 function updateProgress() {
   const doc = document.documentElement;
   const rect = article?.getBoundingClientRect();
@@ -80,7 +79,6 @@ function updateProgress() {
     : scrollY / Math.max(1, doc.scrollHeight - doc.clientHeight);
   const value = Math.min(1, Math.max(0, fraction));
   progress.style.transform = `scaleX(${value})`;
-  if (article) recordDepth?.(value * 100);
 }
 if (progress) {
   window.addEventListener("scroll", updateProgress, { passive: true });
@@ -105,44 +103,6 @@ function pulse() {
 // Fast local navigations can finish before the outgoing page paints.
 if (document.referrer.startsWith(location.origin + "/")) pulse();
 
-function track() {
-  const reader = (localStorage.reader ??= crypto.randomUUID()),
-    visit = crypto.randomUUID(),
-    path = location.pathname;
-  const event = (event: string, value = 0) =>
-    fetch("/api/event", {
-      method: "POST",
-      body: JSON.stringify({ reader, visit, path, event, value }),
-      headers: { "Content-Type": "application/json" },
-      keepalive: true,
-    }).catch(() => {});
-  event("view");
-  let depth = 0,
-    start = Date.now(),
-    seconds = 0;
-  if (article) {
-    recordDepth = (percent) => {
-      while (depth < 100 && percent >= depth + 25)
-        event("depth", (depth += 25));
-    };
-    updateProgress();
-  }
-  function record() {
-    if (start) {
-      seconds += (Date.now() - start) / 1000;
-      event("time", Math.floor(seconds));
-      start = 0;
-    }
-  }
-  window.addEventListener("pagehide", record);
-  document.addEventListener("visibilitychange", () => {
-    if (document.hidden) record();
-    else start = Date.now();
-  });
-  document.addEventListener("click", (e) => {
-    if ((e.target as Element).closest('a[href^="https://wa.me/"]')) event("wa");
-  });
-}
 function loadGA() {
   const gaId = document.body.dataset.gaId;
   if (!gaId || !/^G-[A-Z0-9]+$/.test(gaId)) return;
@@ -160,37 +120,8 @@ function loadGA() {
   s.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(gaId)}`;
   document.head.append(s);
 }
-function requestAnalytics() {
-  if (localStorage.analytics === "yes") {
-    track();
-    loadGA();
-  } else if (!localStorage.analytics) {
-    const ask = document.createElement("aside");
-    ask.className = "consent card pad";
-    ask.innerHTML =
-      'Allow anonymous reading and click analytics? <button class="btn">Allow</button> <button class="btn light">Decline</button>';
-    all("button", ask).forEach(
-      (b, k) =>
-        (b.onclick = () => {
-          localStorage.analytics = k ? "no" : "yes";
-          ask.remove();
-          if (!k) {
-            track();
-            loadGA();
-          }
-        }),
-    );
-    document.body.append(ask);
-  }
-}
 
-if (document.body.dataset.analytics === "consent") {
-  try {
-    requestAnalytics();
-  } catch {
-    // Blocked storage must not prevent navigation or other controls loading.
-  }
-}
+loadGA();
 
 const filters = all("[data-filter]"),
   cards = all("#cards .guideCard"),

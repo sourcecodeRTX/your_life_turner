@@ -98,8 +98,8 @@ export function aboutPage(s: Site) {
           When I first started helping small business owners set up websites and
           automations, I noticed two kinds of people messaging me on Instagram
           (${igHandle}): business owners who just wanted their enquiries and
-          bookings sorted without stress, and beginners or students who wanted to
-          learn how these tools actually connect in real life.
+          bookings sorted without stress, and beginners or students who wanted
+          to learn how these tools actually connect in real life.
         </p>
         <p>
           That is why <strong>${s.name}</strong> does two things side by side.
@@ -121,9 +121,9 @@ export function aboutPage(s: Site) {
         <p>
           Before a guide goes live, each step is checked so there are no broken
           buttons, fake screenshots, or hidden paid plugins required just to get
-          through step three. Where an automation works both <em>With n8n</em>
-          and <em>Without n8n</em>, I show both options side by side so you can
-          pick what fits your budget and comfort level.
+          through step three. Where an automation works both
+          <em>With n8n</em> and <em>Without n8n</em>, I show both options side
+          by side so you can pick what fits your budget and comfort level.
         </p>
 
         <div class="openGrid">
@@ -207,7 +207,18 @@ export function contactPage(s: Site, form: unknown) {
                 ><strong>${phone(s)}</strong></span
               >
             </div>
-            ${s.email ? html`<div>${i("Mail", 20)}<span><small>Email</small><a href="mailto:${s.email}"><strong>${s.email}</strong></a></span></div>` : ""}
+            ${
+              s.email
+                ? html`<div>
+                    ${i("Mail", 20)}<span
+                      ><small>Email</small
+                      ><a href="mailto:${s.email}"
+                        ><strong>${s.email}</strong></a
+                      ></span
+                    >
+                  </div>`
+                : ""
+            }
             <div>
               ${i("MapPin", 20)}
               <span
@@ -288,11 +299,11 @@ export function privacyPage(s: Site) {
 
       <article class="card pad legalProse">
         <p>
-          <strong>${s.name}</strong> (<a href="${domainUrl}">${domainHost}</a
-          >) is operated by <strong>${s.owner}</strong> in
+          <strong>${s.name}</strong> (<a href="${domainUrl}">${domainHost}</a>)
+          is operated by <strong>${s.owner}</strong> in
           ${s.location || "India"}. Protecting visitor privacy matters here—we
-          collect only what is needed to answer your messages, keep forms free of
-          spam, and understand which guides help readers most.
+          collect only what is needed to answer your messages, keep forms free
+          of spam, and understand which guides help readers most.
         </p>
 
         <h2>1. Information You Choose to Share</h2>
@@ -314,15 +325,16 @@ export function privacyPage(s: Site) {
             To read your enquiry and reply with practical options or a quote.
           </li>
           <li>
-            To send an immediate enquiry confirmation email showing your expected
-            1–2 business day reply date (only when you provide an email).
+            To send an immediate enquiry confirmation email showing your
+            expected 1–2 business day reply date (only when you provide an
+            email).
           </li>
           <li>
             To protect the site against bots, spam submissions, and abuse.
           </li>
           <li>
-            To measure which guides are read or completed (only when analytics
-            consent is enabled and accepted by you).
+            To understand overall site traffic and guide performance via Google
+            Analytics and Cloudflare Web Analytics.
           </li>
         </ul>
         <p>
@@ -332,7 +344,9 @@ export function privacyPage(s: Site) {
 
         <h2>3. Google AdSense &amp; Advertising Cookies</h2>
         <p>
-          We may display advertisements through <strong>Google AdSense</strong> or Google-certified ad networks to support free guides on this website:
+          We may display advertisements through
+          <strong>Google AdSense</strong> or Google-certified ad networks to
+          support free guides on this website:
         </p>
         <ul>
           <li>
@@ -346,12 +360,14 @@ export function privacyPage(s: Site) {
             serve relevant ads based on visits to this site and/or other sites.
           </li>
           <li>
-            You can opt out of personalized advertising anytime by visiting <a
+            You can opt out of personalized advertising anytime by visiting
+            <a
               href="https://adssettings.google.com/"
               target="_blank"
               rel="noopener noreferrer"
               >Google Ads Settings</a
-            >, or manage third-party vendor cookies at <a
+            >, or manage third-party vendor cookies at
+            <a
               href="https://www.aboutads.info/choices/"
               target="_blank"
               rel="noopener noreferrer"
@@ -370,13 +386,13 @@ export function privacyPage(s: Site) {
             traffic counts without tracking individuals across sites.
           </li>
           <li>
-            <strong>Google Analytics (Consent-Based):</strong> When enabled in
-            consent mode, Google Analytics only loads after you click <em>Allow</em> on our consent notice.
+            <strong>Google Analytics &amp; Tag Manager:</strong> Used to measure
+            aggregated traffic and guide visits with IP anonymization enabled.
           </li>
           <li>
             <strong>Transactional Email:</strong> Enquiry notifications and
-            visitor confirmation emails are delivered through transactional email
-            providers (such as Resend) and Cloudflare Email Routing.
+            visitor confirmation emails are delivered through transactional
+            email providers (such as Resend) and Cloudflare Email Routing.
           </li>
           <li>
             <strong>External Links:</strong> Guides and social icons link to
@@ -387,11 +403,9 @@ export function privacyPage(s: Site) {
 
         <h2>5. Cookies &amp; Browser Storage</h2>
         <p>
-          We do not run login tracking cookies for public visitors. If analytics
-          consent is shown and you choose Allow or Decline, your browser saves
-          that choice in <code>localStorage</code> so you are not asked on every
-          page load. Security session cookies are used strictly on the private
-          owner admin route (<code>/admin</code>).
+          We do not run login tracking cookies for public visitors. Security
+          session cookies are used strictly on the private owner admin route (
+          <code>/admin</code>).
         </p>
 
         <h2>6. Children’s Privacy</h2>
@@ -399,7 +413,8 @@ export function privacyPage(s: Site) {
           ${domainHost} is meant for business owners, freelancers, and adult
           learners. We do not knowingly collect personal contact information
           from children under 13 years of age. If you believe a child has
-          submitted details here, write to <a href="mailto:${mail}">${mail}</a> and we will delete them promptly.
+          submitted details here, write to
+          <a href="mailto:${mail}">${mail}</a> and we will delete them promptly.
         </p>
 
         <h2>7. Data Retention &amp; Your Rights</h2>
@@ -415,7 +430,8 @@ export function privacyPage(s: Site) {
         <h2>8. Updates &amp; Contact</h2>
         <p>
           When this policy changes, we update the date at the top of this page.
-          Questions about privacy can be sent anytime to <a href="mailto:${mail}">${mail}</a>.
+          Questions about privacy can be sent anytime to
+          <a href="mailto:${mail}">${mail}</a>.
         </p>
       </article>
 
@@ -436,7 +452,8 @@ export function privacyPage(s: Site) {
           <div class="openItem">
             <h3>Want your enquiry deleted?</h3>
             <p>
-              Send a quick email from your address to <a href="mailto:${mail}">${mail}</a> with “Delete my enquiry” and
+              Send a quick email from your address to
+              <a href="mailto:${mail}">${mail}</a> with “Delete my enquiry” and
               we remove it from our database.
             </p>
           </div>
@@ -515,7 +532,8 @@ export function termsPage(s: Site) {
         <h2>4. Intellectual Property &amp; Client Ownership</h2>
         <p>
           Original site code, brand graphics, illustrations, and written content
-          on ${domainHost} belong to <strong>${s.name}</strong> / <strong>${s.owner}</strong>. For paid client projects, ownership and
+          on ${domainHost} belong to <strong>${s.name}</strong> /
+          <strong>${s.owner}</strong>. For paid client projects, ownership and
           handover of custom website code, domain access, and workflow exports
           follow our written project agreement once final payment is settled.
         </p>
@@ -523,9 +541,9 @@ export function termsPage(s: Site) {
         <h2>5. Acceptable Use</h2>
         <p>
           Please use this website honestly and lawfully. You must not send
-          automated spam through our enquiry form, attempt unauthorized access to
-          private routes (<code>/admin</code>, APIs, or databases), scrape bulk
-          content, or disrupt site availability.
+          automated spam through our enquiry form, attempt unauthorized access
+          to private routes (<code>/admin</code>, APIs, or databases), scrape
+          bulk content, or disrupt site availability.
         </p>
 
         <h2>6. Disclaimer &amp; Limitation of Liability</h2>

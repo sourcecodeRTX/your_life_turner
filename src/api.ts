@@ -90,8 +90,13 @@ function buildReminderIcs(
   ownerEmail: string,
 ) {
   const safe = (v: string) =>
-    v.replaceAll("\\", "\\\\").replaceAll(",", "\\,").replaceAll(";", "\\;").replaceAll("\n", " ");
-  const stamp = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
+    v
+      .replaceAll("\\", "\\\\")
+      .replaceAll(",", "\\,")
+      .replaceAll(";", "\\;")
+      .replaceAll("\n", " ");
+  const stamp =
+    new Date().toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
   const ics = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
@@ -195,10 +200,7 @@ api.post("/enquiry", async (c) => {
     ["Source", source || "/"],
   ].filter(([, v]) => v);
   const esc = (v: string) =>
-    v
-      .replaceAll("&", "&amp;")
-      .replaceAll("<", "&lt;")
-      .replaceAll(">", "&gt;");
+    v.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
   const tasks: Promise<unknown>[] = [];
   let emailIdx = -1;
   let visitorIdx = -1;
@@ -382,12 +384,11 @@ api.post("/event", async (c) => {
     d.value > 86400
   )
     return c.json({ error: "Invalid event" }, 400);
-  if ((await config(c.env.DB)).analytics !== "off")
-    await c.env.DB.prepare(
-      "INSERT INTO events(created,path,reader,visit,event,value) VALUES(?,?,?,?,?,?)",
-    )
-      .bind(Date.now(), d.path, d.reader, d.visit, d.event, d.value)
-      .run();
+  await c.env.DB.prepare(
+    "INSERT INTO events(created,path,reader,visit,event,value) VALUES(?,?,?,?,?,?)",
+  )
+    .bind(Date.now(), d.path, d.reader, d.visit, d.event, d.value)
+    .run();
   return c.json({ ok: true });
 });
 api.post("/login", async (c) => {
@@ -431,17 +432,20 @@ api.use("/admin/*", async (c, next) => {
     token = getCookie(c, "owner");
   if (!secret || !token) return c.json({ error: "Sign in required." }, 401);
   const id = await digest(secret, token);
-  const active = c.req.method === "GET" && c.req.path.endsWith("/inbox-check")
-    ? !!(
-        await c.env.DB.prepare("SELECT id FROM sessions WHERE id=? AND seen>?")
+  const active =
+    c.req.method === "GET" && c.req.path.endsWith("/inbox-check")
+      ? !!(await c.env.DB.prepare(
+          "SELECT id FROM sessions WHERE id=? AND seen>?",
+        )
           .bind(id, Date.now() - 1800000)
-          .first()
-      )
-    : !!(
-        await c.env.DB.prepare("UPDATE sessions SET seen=? WHERE id=? AND seen>?")
-          .bind(Date.now(), id, Date.now() - 1800000)
-          .run()
-      ).meta.changes;
+          .first())
+      : !!(
+          await c.env.DB.prepare(
+            "UPDATE sessions SET seen=? WHERE id=? AND seen>?",
+          )
+            .bind(Date.now(), id, Date.now() - 1800000)
+            .run()
+        ).meta.changes;
   if (!active) return c.json({ error: "Session expired." }, 401);
   if (c.req.path.endsWith("/logout")) {
     await c.env.DB.prepare("DELETE FROM sessions WHERE id=?").bind(id).run();
@@ -457,11 +461,7 @@ api.get("/admin/inbox-check", async (c) => {
   return c.json(row || { total: 0, unread: 0, latestId: 0 });
 });
 api.get("/admin/state", async (c) => {
-  const {
-    DB,
-    BLOB_READ_WRITE_TOKEN,
-    RESEND_API_KEY,
-  } = c.env;
+  const { DB, BLOB_READ_WRITE_TOKEN, RESEND_API_KEY } = c.env;
   const s = await config(DB);
   const missing = Object.entries({
     BLOB_READ_WRITE_TOKEN,
@@ -491,7 +491,8 @@ api.get("/admin/state", async (c) => {
       email: !!(RESEND_API_KEY && s.email),
       telegram: !!(c.env.TELEGRAM_BOT_TOKEN && c.env.TELEGRAM_CHAT_ID),
       webhook: !!(
-        c.env.ENQUIRY_WEBHOOK_URL && /^https:\/\//.test(c.env.ENQUIRY_WEBHOOK_URL)
+        c.env.ENQUIRY_WEBHOOK_URL &&
+        /^https:\/\//.test(c.env.ENQUIRY_WEBHOOK_URL)
       ),
     },
     missing,
