@@ -1,3 +1,7 @@
+import type {
+  ExecutionContext,
+  ForwardableEmailMessage,
+} from "@cloudflare/workers-types";
 import { theme, scriptUrl, preloadFonts } from "./assets";
 import { mcp } from "./mcp";
 import { serveMedia } from "./media";
@@ -11,6 +15,7 @@ import { previews, indexPage, article } from "./reading";
 import { introduction } from "./data";
 import { api } from "./api";
 import { og } from "./og";
+import { ingestEmail } from "./management";
 const app = new Hono<App>();
 // Canonical redirect: www -> apex & short legal URLs
 app.use("*", async (c, next) => {
@@ -536,6 +541,13 @@ app.get("*", async (c) => {
 });
 export default {
   fetch: app.fetch,
+  async email(
+    message: ForwardableEmailMessage,
+    env: Env,
+    ctx: ExecutionContext,
+  ) {
+    await ingestEmail(message, env, ctx);
+  },
   async scheduled(_event: unknown, env: Env) {
     const db = env.DB,
       now = Date.now();

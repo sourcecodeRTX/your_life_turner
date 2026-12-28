@@ -13,6 +13,7 @@ export type Env = {
   TELEGRAM_BOT_TOKEN?: string;
   TELEGRAM_CHAT_ID?: string;
   ENQUIRY_WEBHOOK_URL?: string;
+  EMAIL_FORWARD_TO?: string;
 };
 export function blobBase(token = "") {
   const id = token.match(/^vercel_blob_rw_([^_]+)_/)?.[1]?.toLowerCase();

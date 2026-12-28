@@ -1,7 +1,12 @@
+import type {
+  ExecutionContext,
+  ForwardableEmailMessage,
+} from "@cloudflare/workers-types";
 import { config, blobBase, type Env } from "./db";
 import { summary, type Post } from "./data";
 import { keys, mime, validateFile, https, posterKey, videoUrl } from "./media";
 import { validatePost } from "./validation";
+import PostalMime from "postal-mime";
 import { z } from "zod";
 type DB = Env["DB"];
 const result = (body: unknown, status = 200) => Response.json(body, { status });
@@ -370,4 +375,272 @@ export async function saveSettings(db: DB, input: unknown, source = "") {
     audit(db, source + "update_site_settings", Object.keys(data).join(",")),
   ]);
   return result({ ok: true });
+}
+
+export const emailSchema = z.strictObject({
+  to: z.email().max(254).describe("Recipient email address."),
+  subject: z.string().trim().min(1).max(300).describe("Email subject line."),
+  text: z.string().trim().min(1).max(20000).describe("Plain-text email body."),
+  html: z
+    .string()
+    .trim()
+    .min(1)
+    .max(50000)
+    .optional()
+    .describe(
+      "Optional HTML email body. Clean HTML is auto-generated from text if omitted.",
+    ),
+  cc: z
+    .array(z.email().max(254))
+    .max(5)
+    .optional()
+    .describe("Optional CC email addresses."),
+  bcc: z
+    .array(z.email().max(254))
+    .max(5)
+    .optional()
+    .describe("Optional BCC email addresses."),
+  in_reply_to: z
+    .string()
+    .trim()
+    .min(1)
+    .max(500)
+    .optional()
+    .describe(
+      "Optional Message-ID header of the email being replied to (for threading).",
+    ),
+  enquiry_id: z
+    .number()
+    .int()
+    .positive()
+    .optional()
+    .describe(
+      "Optional enquiry ID. Logs the reply and moves New enquiries to Contacted.",
+    ),
+});
+
+export async function sendEmail(env: Env, input: unknown, source = "") {
+  const parsed = emailSchema.safeParse(input);
+  if (!parsed.success)
+    return result(
+      {
+        error:
+          "Invalid input at " +
+          (parsed.error.issues[0]?.path.join(".") || "email") +
+          ".",
+      },
+      400,
+    );
+  const d = parsed.data;
+  if (
+    /[\r\n]/.test(d.subject) ||
+    (d.in_reply_to && /[\r\n]/.test(d.in_reply_to))
+  )
+    return result({ error: "Invalid email header value." }, 400);
+  const s = await config(env.DB);
+  const fromAddr = (env.RESEND_FROM || s.email || "").trim();
+  if (!env.RESEND_API_KEY || !fromAddr)
+    return result(
+      {
+        error: "Configure RESEND_API_KEY and site email before sending emails.",
+      },
+      503,
+    );
+  if (
+    d.enquiry_id &&
+    !(await env.DB.prepare("SELECT id FROM enquiries WHERE id=?")
+      .bind(d.enquiry_id)
+      .first())
+  )
+    return result({ error: "Unknown enquiry." }, 404);
+  const esc = (v: string) =>
+    v.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  const html =
+    d.html ||
+    `<div style="font-family:sans-serif;font-size:15px;line-height:1.6;color:#1b1915;max-width:600px">${d.text
+      .split(/\n{2,}/)
+      .map(
+        (p) =>
+          `<p style="margin:0 0 12px">${esc(p).replaceAll("\n", "<br>")}</p>`,
+      )
+      .join("")}</div>`;
+  const senderName = s.name.replace(/[\r\n<>]/g, "").trim();
+  const from = senderName ? `${senderName} <${fromAddr}>` : fromAddr;
+  const replyTo = (s.email || fromAddr).trim();
+  let res: Response;
+  try {
+    res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + env.RESEND_API_KEY,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from,
+        to: [d.to],
+        reply_to: replyTo,
+        subject: d.subject,
+        text: d.text,
+        html,
+        ...(d.cc?.length ? { cc: d.cc } : {}),
+        ...(d.bcc?.length ? { bcc: d.bcc } : {}),
+        ...(d.in_reply_to
+          ? {
+              headers: {
+                "In-Reply-To": d.in_reply_to,
+                References: d.in_reply_to,
+              },
+            }
+          : {}),
+      }),
+      signal: AbortSignal.timeout(7000),
+    });
+  } catch {
+    return result({ error: "Email service request timed out or failed." }, 502);
+  }
+  const body = (await res.json().catch(() => null)) as {
+    id?: string;
+    message?: string;
+    error?: string;
+  } | null;
+  if (!res.ok)
+    return result(
+      { error: body?.message || body?.error || "Failed to send email." },
+      502,
+    );
+  const ops = [
+    audit(
+      env.DB,
+      source + "send_email",
+      d.enquiry_id ? `${d.enquiry_id}:${d.to}` : d.to,
+    ),
+  ];
+  if (d.enquiry_id)
+    ops.push(
+      env.DB.prepare(
+        "UPDATE enquiries SET status=CASE WHEN status='New' THEN 'Contacted' ELSE status END WHERE id=?",
+      ).bind(d.enquiry_id),
+    );
+  await env.DB.batch(ops);
+  return result({
+    ok: true,
+    id: body?.id || null,
+    from: fromAddr,
+    to: d.to,
+    subject: d.subject,
+  });
+}
+
+function stripHtmlTags(html: string) {
+  return html
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|div|li|tr|h[1-6])>/gi, "\n")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n[ \t]+/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .replace(/[ \t]{2,}/g, " ")
+    .trim();
+}
+
+export async function ingestEmail(
+  message: ForwardableEmailMessage,
+  env: Env,
+  ctx?: Pick<ExecutionContext, "waitUntil">,
+) {
+  const forwardTo = (env.EMAIL_FORWARD_TO || "rattyramraj@gmail.com").trim();
+  try {
+    const raw = await new Response(
+      message.raw as unknown as BodyInit,
+    ).arrayBuffer();
+    const parsed = await PostalMime.parse(raw);
+    const senderEmail = (
+      parsed.replyTo?.[0]?.address ||
+      parsed.from?.address ||
+      message.from ||
+      ""
+    ).trim();
+    if (senderEmail && senderEmail.toLowerCase() !== message.to.toLowerCase()) {
+      const senderName = (
+        parsed.from?.name ||
+        senderEmail.split("@")[0] ||
+        "Email sender"
+      )
+        .trim()
+        .slice(0, 150);
+      const subject = (
+        parsed.subject ||
+        message.headers.get("subject") ||
+        "(No subject)"
+      )
+        .trim()
+        .slice(0, 300);
+      const messageId = (
+        parsed.messageId ||
+        message.headers.get("message-id") ||
+        ""
+      )
+        .trim()
+        .slice(0, 500);
+      const rawBody =
+        parsed.text?.trim() || (parsed.html ? stripHtmlTags(parsed.html) : "");
+      const bodyText = rawBody.slice(0, 4000);
+      const attachments = (parsed.attachments || [])
+        .map((a) => a.filename)
+        .filter(Boolean)
+        .join(", ");
+      const created = Date.now();
+      const data = {
+        name: senderName,
+        contact: senderEmail,
+        email: senderEmail,
+        business: subject,
+        type: "Direct email",
+        need: "Email query",
+        message: bodyText,
+        subject,
+        ...(messageId ? { messageId } : {}),
+        ...(attachments ? { attachments } : {}),
+      };
+      await env.DB.prepare(
+        "INSERT INTO enquiries(created,data,source) VALUES(?,?,?)",
+      )
+        .bind(created, JSON.stringify(data), "email:" + message.to)
+        .run();
+      if (env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) {
+        const esc = (v: string) =>
+          v
+            .replaceAll("&", "&amp;")
+            .replaceAll("<", "&lt;")
+            .replaceAll(">", "&gt;");
+        const alert = fetch(
+          `https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              chat_id: env.TELEGRAM_CHAT_ID,
+              parse_mode: "HTML",
+              disable_web_page_preview: true,
+              text:
+                `<b>New Direct Email</b>\n\n` +
+                `<b>From:</b> ${esc(senderName)} (${esc(senderEmail)})\n` +
+                `<b>Subject:</b> ${esc(subject)}\n` +
+                (bodyText
+                  ? `<b>Message:</b> ${esc(bodyText.slice(0, 600))}`
+                  : ""),
+            }),
+            signal: AbortSignal.timeout(7000),
+          },
+        ).catch(() => {});
+        if (ctx) ctx.waitUntil(alert);
+        else await alert;
+      }
+    }
+  } catch (err) {
+    console.error("Email ingest failed:", err);
+  }
+  await message.forward(forwardTo);
 }

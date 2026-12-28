@@ -75,13 +75,14 @@ const init = await rpc("initialize", {
 });
 assert(init.capabilities.tools);
 const tools = (await rpc("tools/list")).tools.map((t) => t.name);
-assert.equal(new Set(tools).size, 16);
+assert.equal(new Set(tools).size, 17);
 for (const name of [
   "get_post",
   "upload_media",
   "list_media",
   "update_enquiry",
   "list_enquiries",
+  "send_email",
   "update_site_settings",
   "get_analytics_summary",
 ])
@@ -97,6 +98,11 @@ assert(
   !JSON.stringify(await call("get_site_settings")).includes(MCP_API_TOKEN),
 );
 await call("update_site_settings", { domain: "javascript:alert(1)" }, true);
+await call(
+  "send_email",
+  { to: "invalid-email", subject: "Hi", text: "Test" },
+  true,
+);
 const slug = "mcp-" + crypto.randomUUID();
 const previous = (await call("list_posts", { featured_only: true })).map(
   (p) => p.id,
@@ -155,8 +161,12 @@ try {
       html.includes("&lt;script&gt;") &&
       !html.includes("<b>Test</b>") &&
       html.includes("<title>SEO Test Guide |") &&
-      html.includes("Custom meta description for SEO &amp; GEO verification.") &&
-      html.includes('name="keywords" content="automation, google sheets, india"'),
+      html.includes(
+        "Custom meta description for SEO &amp; GEO verification.",
+      ) &&
+      html.includes(
+        'name="keywords" content="automation, google sheets, india"',
+      ),
   );
   await call("unpublish_post", { slug });
   assert.deepEqual(
@@ -178,7 +188,7 @@ try {
   }
 }
 console.log(
-  "MCP authentication, initialization, 16 tools, D1 lifecycle, analytics, validation and escaping",
+  "MCP authentication, initialization, 17 tools, D1 lifecycle, analytics, validation and escaping",
 );
 if (!OWNER_TOTP || !OWNER_PASSWORD || !OWNER_EMAIL) process.exit(0);
 const endpoints = await (

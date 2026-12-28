@@ -11,10 +11,12 @@ import { authorized, oauth } from "./oauth";
 import { posts, config, type Env } from "./db";
 import { guideAssets } from "./reading";
 import {
+  emailSchema,
   leadSchema,
   leadStatus,
   savePost,
   saveSettings,
+  sendEmail,
   settingsSchema,
   storeMedia,
   updateLead,
@@ -168,8 +170,7 @@ async function writePost(env: Env, d: z.infer<typeof writeSchema>) {
   if (d.title !== undefined) t.title = d.title;
   if (d.excerpt !== undefined) t.excerpt = d.excerpt;
   if (d.seo_title !== undefined) t.seo_title = d.seo_title;
-  if (d.meta_description !== undefined)
-    t.meta_description = d.meta_description;
+  if (d.meta_description !== undefined) t.meta_description = d.meta_description;
   if (d.focus_keywords !== undefined) t.focus_keywords = d.focus_keywords;
   if (d.blocks) t.blocks = d.blocks;
   function replace(type: string, items: Block[]) {
@@ -510,6 +511,12 @@ function createServer(env: Env, origin: string) {
     "Update lead status or notes by ID.",
     leadSchema,
     (d) => updateLead(db, d, "mcp:"),
+  );
+  tool(
+    "send_email",
+    "Send or reply to an email from the configured site email (e.g. hello@yourlifeturner.in).",
+    emailSchema,
+    (d) => sendEmail(env, d, "mcp:"),
   );
   tool(
     "get_analytics_summary",
