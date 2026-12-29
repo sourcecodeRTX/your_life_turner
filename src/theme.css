@@ -1107,6 +1107,11 @@ pre {
 .articlePage {
   padding-top: clamp(34px, 4vw, 64px);
 }
+.prose ul,
+.prose ol {
+  padding-left: 1.4em;
+  padding-right: 0.4em;
+}
 .prose li + li {
   margin-top: 0.6em;
 }
@@ -1114,6 +1119,16 @@ pre {
 .prose li.justify {
   text-align: justify;
   text-justify: inter-word;
+}
+@media (max-width: 740px) {
+  .prose ul,
+  .prose ol {
+    padding-left: 1.25em;
+    padding-right: 0.65em;
+  }
+  .prose li.justify {
+    text-align: left;
+  }
 }
 .prompt {
   margin: 26px 0;
