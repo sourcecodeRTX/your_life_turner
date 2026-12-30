@@ -336,4 +336,4 @@ To unlock the **authenticated Admin CMS, MCP Tool, and OAuth E2E assertions**, s
 ## Documentation & Author
 
 - **Owner Handbook:** See [`owner-guide.md`](owner-guide.md) for day-to-day publishing, analytics, lead management, and disaster recovery instructions.
-- **Built by:** **Ratty Ram** · Web & AI Developer · [@your_life_turner](https://www.instagram.com/your_life_turner/) · `contact@yourlifeturner.com`
+- **Built by:** **Ratty Ram** · Web & AI Developer · [@your_life_turner](https://www.instagram.com/your_life_turner/) · `hello@yourlifeturner.in`
